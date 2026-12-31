@@ -5,8 +5,21 @@ database, and a model only appears in the metadata once it has been imported.
 """
 
 from app.models.base import Base
+from app.models.chunk import Chunk, ChunkKind
+from app.models.file import File
+from app.models.index_job import IndexJob, JobStatus
 from app.models.repo_access import RepoAccess
 from app.models.repository import Repository
 from app.models.user import User
 
-__all__ = ["Base", "RepoAccess", "Repository", "User"]
+__all__ = [
+    "Base",
+    "Chunk",
+    "ChunkKind",
+    "File",
+    "IndexJob",
+    "JobStatus",
+    "RepoAccess",
+    "Repository",
+    "User",
+]

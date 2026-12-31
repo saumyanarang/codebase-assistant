@@ -13,7 +13,7 @@ and connects to the database, but only has health checks so far.
 - [x] 2. FastAPI skeleton
 - [x] 3. Managed PostgreSQL
 - [x] 4. SQLAlchemy integration
-- [ ] 5. Alembic migrations
+- [x] 5. Alembic migrations
 - [ ] 6. API in Docker (postponed until after Stage 1)
 - [ ] 7. GitHub App registration
 - [ ] 8. GitHub login
@@ -76,5 +76,9 @@ data in them. The tests check rollbacks on the test database instead.
 
 Database tests connect to `TEST_DATABASE_URL`, so they need network access. They
 refuse to run if it points to the same database as `DATABASE_URL`.
+
+Tests run in four parallel processes. Each creates a temporary schema (a private
+set of tables), migrates it, and drops it afterwards. If a run is killed, an
+unused schema named `test_...` can be left behind; it is safe to delete.
 
 Architecture, coding standards and workflow are in [CLAUDE.md](CLAUDE.md).

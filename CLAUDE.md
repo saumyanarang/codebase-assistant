@@ -157,11 +157,22 @@ For every new stage or major task:
 3. Identify the files that will be created or modified.
 4. Explain dependencies and architectural decisions.
 5. Identify potential security risks.
-6. Wait for my approval before implementation.
+6. Continue without waiting for approval, unless one of the cases below applies.
+
+Routine engineering decisions, commits and pushes of completed, tested milestones
+do not need approval. Stop and ask only when:
+
+- A secret, OAuth credential or external account configuration is needed.
+- A decision has significant security, privacy or architectural consequences.
+- An action is destructive or irreversible.
+- An ambiguity cannot be resolved from the existing architecture.
+
+Never force push, discard work, or run destructive operations on the development
+database. The GitHub repository is public: scan for secrets before every push.
 
 During implementation:
 
-- Work on one small task at a time.
+- Group related work into complete, tested milestones.
 - Do not implement future stages prematurely.
 - Do not modify unrelated files.
 - Do not install unnecessary dependencies.

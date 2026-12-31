@@ -1,7 +1,7 @@
 """Fixtures shared by all tests."""
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import pytest
@@ -9,12 +9,20 @@ from alembic import command
 from alembic.config import Config
 from database_safety import require_separate_database
 from dotenv import dotenv_values
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
+from temporary_schema import temporary_schema
 
 from app.core.config import ENV_FILE, Settings
 from app.core.database import create_engine
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+
+
+def make_alembic_config(settings: Settings) -> Config:
+    """Return an Alembic configuration that uses the given database."""
+    config = Config(ALEMBIC_INI)
+    config.attributes["settings"] = settings
+    return config
 
 
 @pytest.fixture(scope="session")
@@ -28,50 +36,54 @@ def test_database_url() -> str:
 
 
 @pytest.fixture(scope="session")
-def database_settings(test_database_url: str) -> Settings:
-    """Return settings that connect to the test database."""
-    return Settings(_env_file=None, app_env="test", database_url=test_database_url)
+def database_settings(test_database_url: str) -> Iterator[Settings]:
+    """Return settings for a private, empty schema in the test database."""
+    with temporary_schema(test_database_url) as url:
+        yield Settings(_env_file=None, app_env="test", database_url=url)
 
 
 @pytest.fixture(scope="session")
-def alembic_config(database_settings: Settings) -> Config:
-    """Return an Alembic configuration that can only reach the test database."""
-    config = Config(ALEMBIC_INI)
-    config.attributes["settings"] = database_settings
-    return config
+def migrated_settings(database_settings: Settings) -> Settings:
+    """Return settings for a schema that is on the newest migration."""
+    command.upgrade(make_alembic_config(database_settings), "head")
+    return database_settings
 
 
 @pytest.fixture(scope="session")
-def migrated_database(alembic_config: Config) -> None:
-    """Bring the test database up to the newest migration, once per test run."""
-    command.upgrade(alembic_config, "head")
-
-
-@pytest.fixture
 def anyio_backend() -> str:
     """Run async tests on asyncio, as Uvicorn does."""
     return "asyncio"
 
 
-@pytest.fixture
-async def db_session(
-    migrated_database: None, database_settings: Settings
-) -> AsyncIterator[AsyncSession]:
-    """Give a test a session whose changes are all undone afterwards.
+@pytest.fixture(scope="session")
+async def engine(
+    migrated_settings: Settings, anyio_backend: str
+) -> AsyncIterator[AsyncEngine]:
+    """Return one engine for all async tests, because connecting is slow."""
+    engine = create_engine(migrated_settings)
+    yield engine
+    await engine.dispose()
 
-    The test runs inside an outer transaction that is never committed. Commits
-    made by the test only release a savepoint within it.
+
+@pytest.fixture
+async def db_connection(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
+    """Give a test a connection whose changes are all undone afterwards."""
+    async with engine.connect() as connection:
+        transaction = await connection.begin()
+        yield connection
+        await transaction.rollback()
+
+
+@pytest.fixture
+async def db_session(db_connection: AsyncConnection) -> AsyncIterator[AsyncSession]:
+    """Give a test a session whose changes, even committed ones, are undone.
+
+    Commits only release a savepoint inside the outer transaction, which is
+    never committed.
     """
-    engine = create_engine(database_settings)
-    try:
-        async with engine.connect() as connection:
-            transaction = await connection.begin()
-            async with AsyncSession(
-                connection,
-                expire_on_commit=False,
-                join_transaction_mode="create_savepoint",
-            ) as session:
-                yield session
-            await transaction.rollback()
-    finally:
-        await engine.dispose()
+    async with AsyncSession(
+        db_connection,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    ) as session:
+        yield session

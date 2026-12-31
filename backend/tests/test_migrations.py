@@ -2,14 +2,15 @@
 
 import asyncio
 
+import pytest
 from alembic import command
-from alembic.config import Config
+from conftest import make_alembic_config
 from sqlalchemy import inspect
+from temporary_schema import temporary_schema
 
 from app.core.config import Settings
 from app.core.database import create_engine
-
-TABLES = {"users", "repositories", "repo_access"}
+from app.models import Base
 
 
 def table_names(settings: Settings) -> set[str]:
@@ -29,24 +30,38 @@ def table_names(settings: Settings) -> set[str]:
     return asyncio.run(query())
 
 
-def test_migrations_apply_roll_back_and_apply_again(
-    alembic_config: Config, database_settings: Settings
-) -> None:
-    command.downgrade(alembic_config, "base")
-    assert table_names(database_settings) == set()
+def test_migrations_apply_roll_back_and_apply_again(test_database_url: str) -> None:
+    with temporary_schema(test_database_url) as url:
+        settings = Settings(_env_file=None, app_env="test", database_url=url)
+        config = make_alembic_config(settings)
+        assert table_names(settings) == set()
 
-    command.upgrade(alembic_config, "head")
-    assert table_names(database_settings) == TABLES
+        command.upgrade(config, "head")
+        assert table_names(settings) == set(Base.metadata.tables)
 
-    command.downgrade(alembic_config, "base")
-    assert table_names(database_settings) == set()
+        command.downgrade(config, "base")
+        assert table_names(settings) == set()
 
-    command.upgrade(alembic_config, "head")
-    assert table_names(database_settings) == TABLES
+        command.upgrade(config, "head")
+        assert table_names(settings) == set(Base.metadata.tables)
 
 
 def test_models_and_migrations_describe_the_same_schema(
-    migrated_database: None, alembic_config: Config
+    migrated_settings: Settings,
 ) -> None:
     # Raises if autogenerate would find anything left to migrate.
-    command.check(alembic_config)
+    command.check(make_alembic_config(migrated_settings))
+
+
+def test_migrations_print_sql_without_connecting(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        database_url="postgresql+psycopg://unused:unused@127.0.0.1:1/unused",
+    )
+
+    command.upgrade(make_alembic_config(settings), "head", sql=True)
+
+    assert "CREATE TABLE users" in capsys.readouterr().out

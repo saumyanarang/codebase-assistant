@@ -61,7 +61,8 @@ def test_each_request_gets_its_own_session_from_one_engine(
         first, second = sessions
         assert first is not second
         assert first.bind is second.bind is app.state.engine
-        assert app.state.engine.url == make_url(test_database_url)
+        used, expected = app.state.engine.url, make_url(test_database_url)
+        assert (used.host, used.database) == (expected.host, expected.database)
 
 
 @pytest.mark.parametrize("fails", [False, True])

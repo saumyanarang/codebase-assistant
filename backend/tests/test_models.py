@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from factories import make_repository, make_user
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,19 +12,6 @@ from sqlalchemy.orm import selectinload
 from app.models import Base, RepoAccess, Repository, User
 
 pytestmark = pytest.mark.anyio
-
-
-def make_user(github_id: int = 1) -> User:
-    return User(github_id=github_id, github_login="octocat")
-
-
-def make_repository(github_id: int = 1) -> Repository:
-    return Repository(
-        github_id=github_id,
-        full_name="octocat/hello",
-        is_private=True,
-        default_branch="main",
-    )
 
 
 async def save_access(session: AsyncSession) -> RepoAccess:
