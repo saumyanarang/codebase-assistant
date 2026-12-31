@@ -4,11 +4,14 @@ Connect a GitHub repository, ask questions about its code in natural language,
 and get answers with exact file and line citations. Python repositories only
 for now.
 
+**Live:** <https://saumya-codebase-assistant.vercel.app> ·
+[Try the demo](https://saumya-codebase-assistant.vercel.app/demo), no account needed.
+
 ## Status
 
 Sign in with GitHub, connect and index repositories, and ask questions about the code
 in the browser. A read-only demo at `/demo` shows saved answers without signing in.
-Everything runs locally for now; it is prepared for [deployment](#deployment).
+It is [deployed](#deployment) on Vercel; indexing runs on your own machine.
 
 - [x] FastAPI backend, PostgreSQL, SQLAlchemy and Alembic
 - [x] GitHub login, sessions and repository access
@@ -55,7 +58,8 @@ never commit real credentials.
 
 ## Deployment
 
-The plan is two Vercel projects from this repository, using the existing Neon database.
+The live site runs as two Vercel projects from this repository, using the existing Neon database.
+Pushing to GitHub does not deploy: that is a separate step with the Vercel CLI.
 The worker is not deployed: run it on your own machine with `--once` when needed.
 
 | | Backend project | Frontend project |
@@ -80,7 +84,8 @@ In the GitHub App, add the new callback URL and keep the one for localhost. GitH
 return to the *frontend*, which passes the request on, so that the login cookies belong
 to the site the visitor sees.
 
-`backend/vercel.json` runs the backend in Singapore (`sin1`), next to the database.
+In the backend project's settings, under Functions, choose Singapore (`sin1`) as the
+region, next to the database. Setting `regions` in `vercel.json` had no effect here.
 
 ## Development
 

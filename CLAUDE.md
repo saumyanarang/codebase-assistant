@@ -27,7 +27,9 @@ The goal is to build a reliable, secure, scalable and explainable MVP.
 - TypeScript
 
 ### Infrastructure
-- Docker and Docker Compose
+- Vercel, free Hobby plan only: one project each for the frontend and the backend
+- Neon for PostgreSQL; the indexing worker runs locally, not on Vercel
+- Docker and Docker Compose (postponed)
 - GitHub OAuth / GitHub App
 - GitHub Actions
 
