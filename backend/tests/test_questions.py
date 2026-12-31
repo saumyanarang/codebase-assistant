@@ -10,7 +10,14 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversation, Message, RepoAccess
-from app.services.answer_model import AnswerError, ModelAnswer
+from app.services.answer_model import (
+    MAX_REQUEST_BYTES,
+    AnswerError,
+    AnswerLimitError,
+    ModelAnswer,
+    Paragraph,
+    SourceCitation,
+)
 from app.services.embeddings import EmbeddingError
 from app.services.indexing import Indexer
 
@@ -181,6 +188,43 @@ async def test_failures_save_nothing_and_hide_details(
         assert response.status_code == 502
         assert "private" not in response.text
     assert await db_session.scalar(select(func.count()).select_from(Message)) == 0
+
+
+async def test_the_rate_limit_tells_the_user_when_to_try_again(
+    api: httpx.AsyncClient,
+    url: str,
+    answer_model: FakeAnswerModel,
+    db_session: AsyncSession,
+) -> None:
+    answer_model.error = AnswerLimitError(retry_after=8)
+    response = await api.post(f"{url}/questions", json={"question": "How?"})
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "8"
+    assert await db_session.scalar(select(func.count()).select_from(Message)) == 0
+
+
+async def test_code_left_out_of_the_request_cannot_be_cited(
+    api: httpx.AsyncClient,
+    url: str,
+    github: FakeGitHub,
+    indexer: Indexer,
+    answer_model: FakeAnswerModel,
+) -> None:
+    body = "    print('password')\n" * 200
+    github.files = {f"f{n}.py": f"def password_{n}():\n{body}" for n in range(9)}
+    await api.post(f"{url}/index")
+    await indexer.run_next()
+    await ask(api, url, "password")
+    _, sources, _ = answer_model.calls[-1]
+    assert 0 < sum(len(s.content) for s in sources) < MAX_REQUEST_BYTES
+    assert len(sources) < 9
+
+    citation = SourceCitation(source=len(sources) + 1, start_line=1, end_line=1)
+    answer_model.reply = ModelAnswer(
+        answerable=True, paragraphs=[Paragraph(text="Unseen.", citations=[citation])]
+    )
+    assert not (await ask(api, url, "password"))["answered"]
 
 
 @pytest.mark.parametrize("question", ["", "   ", "x" * 2001])

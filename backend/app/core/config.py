@@ -38,8 +38,9 @@ class Settings(BaseSettings):
 
     # Voyage AI, which creates the embeddings. Only indexing and questions need it.
     voyage_api_key: SecretStr | None = None
-    # Claude, which writes the answers.
-    anthropic_api_key: SecretStr | None = None
+    # Groq, which runs the model that writes the answers.
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-120b"
 
     @field_validator("database_url")
     @classmethod

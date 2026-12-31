@@ -88,19 +88,28 @@ prefer `--once` during development. `GET /repositories/{id}/index` shows progres
 ### Questions
 
 `POST /repositories/{id}/questions` answers a question about an indexed repository.
-It needs `VOYAGE_API_KEY` and `ANTHROPIC_API_KEY`.
+It needs `VOYAGE_API_KEY` and `GROQ_API_KEY`. `GROQ_MODEL` selects the model.
 
 1. Search by meaning (vectors) and by name (keywords), and combine the rankings.
-2. Claude answers from the code that was found, citing lines for each paragraph.
+2. A model on Groq answers from the code that was found, citing lines for each paragraph.
 3. Each citation is checked against that code. Paragraphs without a valid citation
    are removed. If nothing is left, the reply says there was not enough evidence.
+
+The answer arrives in one piece, not streamed: citations can only be checked once it
+is complete.
+
+Groq's documentation lists 10 requests and 8,000 tokens per minute, and 100 requests
+and 200,000 tokens per day, for the default model. One question can use most of a
+minute's tokens, so only the best code that fits is sent. When a limit is reached, the
+API answers 429 and nothing is saved. There is no switch to a paid service. Your
+account's own limits are at <https://console.groq.com/settings/limits>.
 
 To try it, sign in at <http://localhost:8000/auth/github/login>, then use
 <http://localhost:8000/docs> in the same browser: list and connect a repository,
 start indexing, run the worker, and ask.
 
 Before making this public, limit who can sign in and how much they can use. Anyone
-with a GitHub account can sign in, and indexing and questions use your paid keys.
+with a GitHub account can sign in, and indexing and questions use up your keys' limits.
 
 ### Database migrations
 

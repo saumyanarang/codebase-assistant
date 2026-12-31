@@ -14,7 +14,6 @@ from app.models import Chunk, File, RepoAccess, Repository
 
 CANDIDATES_PER_SEARCH = 30
 MAX_RESULTS = 12
-MAX_RESULT_CHARACTERS = 40_000
 # The usual constant for this formula. A larger one makes top ranks matter less.
 RANK_CONSTANT = 60
 
@@ -105,7 +104,7 @@ async def search(
         for *columns, meaning_rank, keyword_rank in rows
     ]
     scored.sort(key=lambda item: (-item[0], item[1].path, item[1].start_line))
-    return _within_budget([chunk for _, chunk in scored])
+    return [chunk for _, chunk in scored[:MAX_RESULTS]]
 
 
 def keywords(question: str) -> list[str]:
@@ -125,14 +124,3 @@ def _fused_score(*ranks: int | None) -> float:
     Doing well in both beats doing well in one.
     """
     return sum(1 / (RANK_CONSTANT + rank) for rank in ranks if rank is not None)
-
-
-def _within_budget(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
-    chosen: list[RetrievedChunk] = []
-    characters = 0
-    for chunk in chunks[:MAX_RESULTS]:
-        characters += len(chunk.content)
-        if chosen and characters > MAX_RESULT_CHARACTERS:
-            break
-        chosen.append(chunk)
-    return chosen

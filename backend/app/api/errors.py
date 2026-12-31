@@ -5,7 +5,7 @@ import logging
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.services.answer_model import AnswerError
+from app.services.answer_model import AnswerError, AnswerLimitError
 from app.services.embeddings import EmbeddingError
 from app.services.github import GitHubAuthError, GitHubError
 from app.services.questions import ConversationNotFoundError, NotIndexedError
@@ -46,6 +46,16 @@ async def _answering(request: Request, error: Exception) -> JSONResponse:
     return _answer(status.HTTP_502_BAD_GATEWAY, "Answering is not available right now")
 
 
+async def _answer_limit(request: Request, error: AnswerLimitError) -> JSONResponse:
+    response = _answer(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "The free limit for answers is reached. Try again later.",
+    )
+    if error.retry_after is not None:
+        response.headers["Retry-After"] = str(error.retry_after)
+    return response
+
+
 def add_error_handlers(app: FastAPI) -> None:
     """Register the handlers. The most specific matching class is used."""
     app.add_exception_handler(GitHubAuthError, _github_auth)
@@ -55,3 +65,4 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotIndexedError, _not_indexed)
     app.add_exception_handler(EmbeddingError, _answering)
     app.add_exception_handler(AnswerError, _answering)
+    app.add_exception_handler(AnswerLimitError, _answer_limit)

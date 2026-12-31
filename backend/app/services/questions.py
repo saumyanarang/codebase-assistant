@@ -9,12 +9,20 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversation, Message, MessageRole, RepoAccess, Repository
-from app.services.answer_model import AnswerModel, ModelAnswer, SourceCitation, Turn
+from app.services.answer_model import (
+    AnswerModel,
+    ModelAnswer,
+    SourceCitation,
+    Turn,
+    fit_sources,
+)
 from app.services.embeddings import Embedder
 from app.services.repositories import RepositoryNotFoundError
 from app.services.retrieval import RetrievedChunk, search
 
-HISTORY_MESSAGES = 6
+# Earlier messages share the model's small limit with the code, so keep them short.
+HISTORY_MESSAGES = 4
+HISTORY_MESSAGE_CHARACTERS = 800
 TITLE_CHARACTERS = 80
 NOT_FOUND_ANSWER = (
     "I couldn't find enough evidence in the indexed code to answer this question."
@@ -83,6 +91,7 @@ class QuestionService:
         )
         await session.commit()
 
+        sources = fit_sources(question, sources, history)
         checked = None
         if sources:
             answer = await self._model.answer(question, sources, history)
@@ -213,7 +222,14 @@ async def _recent_turns(session: AsyncSession, conversation_id: int) -> list[Tur
         .order_by(Message.id.desc())
         .limit(HISTORY_MESSAGES)
     )
-    return [Turn(row.role.value, row.content) for row in reversed(rows.all())]
+    return [
+        Turn(row.role.value, _shorten(row.content, HISTORY_MESSAGE_CHARACTERS))
+        for row in reversed(rows.all())
+    ]
+
+
+def _shorten(text: str, length: int) -> str:
+    return text if len(text) <= length else text[: length - 1] + "…"
 
 
 async def _save(
@@ -235,9 +251,7 @@ async def _save(
     if access is None:
         raise RepositoryNotFoundError
     if conversation_id is None:
-        title = " ".join(question.split())
-        if len(title) > TITLE_CHARACTERS:
-            title = title[: TITLE_CHARACTERS - 1] + "…"
+        title = _shorten(" ".join(question.split()), TITLE_CHARACTERS)
         conversation = Conversation(
             user_id=user_id, repository_id=repository_id, title=title
         )

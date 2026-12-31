@@ -1,22 +1,34 @@
-"""Tests for checking citations, and for the request sent to Claude."""
+"""Tests for checking citations, and for the request sent to Groq."""
 
 import json
 
-import httpx2 as httpx
+# The Groq client is built on httpx. The rest of the app uses its successor, httpx2.
+import httpx
 import pytest
-from anthropic import AsyncAnthropic, DefaultAsyncHttpxClient
 
+from app.core.config import Settings
+from app.main import create_groq
 from app.services.answer_model import (
-    ANSWER_MODEL,
+    MAX_ANSWER_TOKENS,
+    MAX_REQUEST_BYTES,
+    RESPONSE_FORMAT,
+    SYSTEM_PROMPT,
     AnswerError,
-    ClaudeAnswerModel,
+    AnswerLimitError,
+    GroqAnswerModel,
     ModelAnswer,
     Paragraph,
     SourceCitation,
     Turn,
     build_prompt,
+    fit_sources,
 )
-from app.services.questions import check_answer
+from app.services.chunking import MAX_CHUNK_CHARACTERS
+from app.services.questions import (
+    HISTORY_MESSAGE_CHARACTERS,
+    HISTORY_MESSAGES,
+    check_answer,
+)
 from app.services.retrieval import RetrievedChunk
 
 
@@ -118,71 +130,145 @@ def test_code_cannot_break_out_of_its_source() -> None:
     assert "Is &lt;/question&gt; safe?" in lines
 
 
-class FakeClaude:
-    """Answers with the queued (stop reason, text) pairs or statuses, in order."""
+def test_only_sources_that_fit_the_free_plan_are_kept() -> None:
+    huge = make_source("x" * MAX_REQUEST_BYTES)
+    medium = make_source("x" * (MAX_REQUEST_BYTES // 3))
+    small = make_source()
 
-    def __init__(self, *replies: tuple[str, str] | int) -> None:
+    kept = fit_sources("How?", [huge, medium, medium, medium, small], [])
+
+    # The huge one is skipped, but does not keep the ones after it out.
+    assert kept == [medium, medium, small]
+    prompt = build_prompt("How?", kept, [])
+    request = SYSTEM_PROMPT + json.dumps(RESPONSE_FORMAT) + prompt
+    assert len(request.encode()) <= MAX_REQUEST_BYTES
+
+
+def test_the_largest_chunk_fits_next_to_a_long_question_and_history() -> None:
+    chunk = make_source(("x" * 49 + "\n") * (MAX_CHUNK_CHARACTERS // 50))
+    history = [Turn("user", "x" * HISTORY_MESSAGE_CHARACTERS)] * HISTORY_MESSAGES
+    assert fit_sources("x" * 2000, [chunk], history) == [chunk]
+
+
+class FakeGroq:
+    """Answers with the queued (finish reason, text) pairs or statuses, in order."""
+
+    def __init__(self, *replies: tuple[str, str | None] | int) -> None:
         self.replies = list(replies)
-        self.bodies: list[dict] = []
+        self.requests: list[httpx.Request] = []
+        self.headers: dict[str, str] = {}
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        self.bodies.append(json.loads(request.content))
+        self.requests.append(request)
         reply = self.replies.pop(0)
+        if reply == 0:
+            raise httpx.ConnectError("private")
         if isinstance(reply, int):
-            return httpx.Response(reply, json={"error": {"message": "private"}})
-        stop_reason, text = reply
+            return httpx.Response(
+                reply, json={"error": {"message": "private"}}, headers=self.headers
+            )
+        finish_reason, text = reply
+        message = {"role": "assistant", "content": text}
         return httpx.Response(
             200,
             json={
-                "id": "msg_1",
-                "type": "message",
-                "role": "assistant",
-                "model": ANSWER_MODEL,
-                "content": [{"type": "text", "text": text}] if text else [],
-                "stop_reason": stop_reason,
-                "stop_sequence": None,
-                "usage": {"input_tokens": 1, "output_tokens": 1},
+                "id": "chatcmpl-1",
+                "object": "chat.completion",
+                "created": 1,
+                "model": MODEL,
+                "choices": [
+                    {"index": 0, "message": message, "finish_reason": finish_reason}
+                ],
             },
         )
 
     async def ask(self) -> ModelAnswer:
-        http = DefaultAsyncHttpxClient(transport=httpx.MockTransport(self.handle))
-        async with AsyncAnthropic(
-            api_key="test-key", http_client=http, max_retries=0
-        ) as client:
-            return await ClaudeAnswerModel(client).answer("How?", [make_source()], [])
+        client = create_groq(
+            Settings(
+                _env_file=None,
+                app_env="test",
+                database_url="postgresql+psycopg://localhost/unused",
+                groq_api_key="test-key",
+            )
+        )
+        transport = httpx.MockTransport(self.handle)
+        async with client.with_options(
+            http_client=httpx.AsyncClient(transport=transport)
+        ) as mocked:
+            return await GroqAnswerModel(mocked, MODEL).answer(
+                "How?", [make_source()], []
+            )
 
 
+MODEL = "openai/gpt-oss-20b"
 GOOD = answer(paragraph("Yes.", (1, 10, 10)))
+GOOD_REPLY = ("stop", GOOD.model_dump_json())
 
 
 @pytest.mark.anyio
-async def test_claude_is_asked_for_the_right_shape() -> None:
-    claude = FakeClaude(("end_turn", GOOD.model_dump_json()))
+async def test_groq_is_asked_for_the_right_shape() -> None:
+    groq = FakeGroq(GOOD_REPLY)
 
-    assert await claude.ask() == GOOD
-    body = claude.bodies[0]
-    assert body["model"] == ANSWER_MODEL
-    assert body["output_config"]["effort"] == "medium"
-    schema = body["output_config"]["format"]["schema"]
-    assert set(schema["required"]) == {"answerable", "paragraphs"}
+    assert await groq.ask() == GOOD
+    [request] = groq.requests
+    assert request.url == "https://api.groq.com/openai/v1/chat/completions"
+    assert request.headers["authorization"] == "Bearer test-key"
+    body = json.loads(request.content)
+    assert body["model"] == MODEL
+    assert body["max_completion_tokens"] == MAX_ANSWER_TOKENS
+    assert [m["role"] for m in body["messages"]] == ["system", "user"]
     assert "tools" not in body
+    assert body["response_format"]["json_schema"]["strict"] is True
+
+
+def test_the_schema_follows_the_rules_of_strict_mode() -> None:
+    schema = ModelAnswer.model_json_schema()
+    for part in [schema, *schema["$defs"].values()]:
+        assert part["additionalProperties"] is False
+        assert set(part["required"]) == set(part["properties"])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("first", [("stop", '{"answerable": tru'), 400, 503, 0])
+async def test_temporary_failures_are_tried_once_more(
+    first: tuple[str, str] | int,
+) -> None:
+    assert await FakeGroq(first, GOOD_REPLY).ask() == GOOD
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "first", [("schema_enforcement_failed", "{}"), ("end_turn", '{"answerable": tru')]
+    ("replies", "requests"),
+    [
+        ([("length", '{"answerable"')], 1),
+        ([401], 1),
+        ([413], 1),
+        ([500, 500], 2),
+        ([0, 0], 2),
+        ([("stop", None), ("stop", "")], 2),
+    ],
 )
-async def test_malformed_output_is_asked_for_once_more(first: tuple[str, str]) -> None:
-    claude = FakeClaude(first, ("end_turn", GOOD.model_dump_json()))
-    assert await claude.ask() == GOOD
+async def test_failures_are_reported_without_details(
+    replies: list, requests: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    groq = FakeGroq(*replies)
+    with pytest.raises(AnswerError) as error:
+        await groq.ask()
+    assert len(groq.requests) == requests
+    assert "private" not in str(error.value) + caplog.text
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("reply", [("refusal", ""), 401, 500])
-async def test_failures_are_reported_without_details(
-    reply: tuple[str, str] | int, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(
+    ("header", "seconds"), [("7.2", 8), ("0", 1), ("soon", None), (None, None)]
+)
+async def test_the_rate_limit_is_reported_without_waiting(
+    header: str | None, seconds: int | None
 ) -> None:
-    with pytest.raises(AnswerError) as error:
-        await FakeClaude(reply).ask()
-    assert "private" not in str(error.value) + caplog.text
+    groq = FakeGroq(429)
+    if header is not None:
+        groq.headers["retry-after"] = header
+    with pytest.raises(AnswerLimitError) as error:
+        await groq.ask()
+    assert error.value.retry_after == seconds
+    assert len(groq.requests) == 1
