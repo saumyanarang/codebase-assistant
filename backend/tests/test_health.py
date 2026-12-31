@@ -8,8 +8,16 @@ from app.main import create_app
 
 
 def make_client(app_env: str) -> TestClient:
-    """Build a client whose settings do not depend on the developer's .env."""
-    return TestClient(create_app(Settings(_env_file=None, app_env=app_env)))
+    """Build a client whose settings do not depend on the developer's .env.
+
+    The database URL is a placeholder: these tests never connect to it.
+    """
+    settings = Settings(
+        _env_file=None,
+        app_env=app_env,
+        database_url="postgresql+psycopg://unused:unused@localhost/unused",
+    )
+    return TestClient(create_app(settings))
 
 
 def test_health_returns_only_ok_status() -> None:

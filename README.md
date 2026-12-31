@@ -6,13 +6,13 @@ for now.
 
 ## Status
 
-Stage 1 (backend foundation and GitHub login) is in progress. The API runs, but
-only has a health check so far.
+Stage 1 (backend foundation and GitHub login) is in progress. The API runs
+and connects to the database, but only has health checks so far.
 
 - [x] 1. Repository setup
 - [x] 2. FastAPI skeleton
 - [x] 3. Managed PostgreSQL
-- [ ] 4. SQLAlchemy integration
+- [x] 4. SQLAlchemy integration
 - [ ] 5. Alembic migrations
 - [ ] 6. API in Docker (postponed until after Stage 1)
 - [ ] 7. GitHub App registration
@@ -52,6 +52,10 @@ uv run ruff format .                           # format the code
 ```
 
 With the API running, open <http://localhost:8000/health> or the interactive
-docs at <http://localhost:8000/docs>.
+docs at <http://localhost:8000/docs>. `/health` shows that the process is
+running; `/health/ready` also checks the database, and returns 503 if it is down.
+
+Database tests connect to `TEST_DATABASE_URL`, so they need network access. They
+refuse to run if it points to the same database as `DATABASE_URL`.
 
 Architecture, coding standards and workflow are in [CLAUDE.md](CLAUDE.md).

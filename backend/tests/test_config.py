@@ -7,16 +7,42 @@ from pydantic import ValidationError
 
 from app.core.config import ENV_FILE, Settings
 
+DATABASE_URL = "postgresql+psycopg://user:hidden-password@localhost/app"
+
 
 @pytest.fixture(autouse=True)
-def clear_app_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Remove any APP_ENV set in the developer's shell."""
+def control_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace any settings from the developer's shell with known values."""
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("DATABASE_URL", DATABASE_URL)
 
 
-def test_missing_setting_is_named_in_the_error() -> None:
-    with pytest.raises(ValidationError, match="app_env"):
+def test_missing_settings_are_named_in_the_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DATABASE_URL")
+
+    with pytest.raises(ValidationError) as error:
         Settings(_env_file=None)
+
+    assert "app_env" in str(error.value)
+    assert "database_url" in str(error.value)
+
+
+def test_database_url_must_name_the_psycopg_driver() -> None:
+    url = DATABASE_URL.replace("+psycopg", "")
+
+    with pytest.raises(ValidationError, match=r"postgresql\+psycopg://") as error:
+        Settings(_env_file=None, app_env="test", database_url=url)
+
+    assert "hidden-password" not in str(error.value)
+
+
+def test_database_password_is_hidden_when_settings_are_printed() -> None:
+    settings = Settings(_env_file=None, app_env="test")
+
+    assert "hidden-password" not in repr(settings)
+    assert settings.database_url.get_secret_value() == DATABASE_URL
 
 
 def test_invalid_value_is_rejected_without_being_printed(
