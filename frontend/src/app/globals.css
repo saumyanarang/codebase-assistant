@@ -1,0 +1,173 @@
+@import "tailwindcss";
+
+/*
+ * Deep petrol surfaces, apricot for actions, mint for "ready". The six source
+ * colours link each citation mark in an answer to its card below.
+ */
+@theme {
+  --color-*: initial;
+  --color-ground: #0a1416;
+  --color-panel: #0f1d20;
+  --color-raised: #162a2e;
+  --color-hover: #1d363b;
+  --color-line: #21393e;
+  --color-line-strong: #35565d;
+  --color-text: #e8f1ee;
+  --color-soft: #b3c8c4;
+  --color-muted: #86a19d;
+  --color-accent: #ffb26b;
+  --color-accent-bright: #ffc78f;
+  --color-on-accent: #2b1605;
+  --color-ready: #6fe3b4;
+  --color-busy: #7fc8ff;
+  --color-danger: #ff93a0;
+
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, Menlo, monospace;
+
+  --animate-sweep: sweep 1.8s ease-in-out infinite;
+}
+
+@keyframes sweep {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+:root {
+  color-scheme: dark;
+  --source-1: #ffb26b;
+  --source-2: #7fc8ff;
+  --source-3: #6fe3b4;
+  --source-4: #cbb0ff;
+  --source-5: #ff9db4;
+  --source-6: #f0dc74;
+}
+
+@layer base {
+  body {
+    background: var(--color-ground);
+    color: var(--color-text);
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: #ffb26b40;
+  }
+
+  * {
+    scrollbar-color: var(--color-line-strong) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+/* Markdown in answers. */
+.prose-answer {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.prose-answer > * + * {
+  margin-top: 0.9em;
+}
+.prose-answer :is(h1, h2, h3, h4) {
+  font-size: 1.05em;
+  font-weight: 650;
+}
+.prose-answer :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.prose-answer ul {
+  list-style: disc;
+}
+.prose-answer ol {
+  list-style: decimal;
+}
+.prose-answer li + li {
+  margin-top: 0.35em;
+}
+.prose-answer li::marker {
+  color: var(--color-muted);
+}
+.prose-answer code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+.prose-answer :not(pre) > code {
+  background: var(--color-raised);
+  border-radius: 0.3em;
+  color: #ffd3a8;
+  padding: 0.15em 0.4em;
+}
+.prose-answer pre {
+  background: #081012;
+  border: 1px solid var(--color-line);
+  border-radius: 0.6rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  padding: 0.9rem 1rem;
+}
+.prose-answer blockquote {
+  border-left: 1px solid var(--color-line-strong);
+  color: var(--color-soft);
+  padding-left: 1em;
+}
+.prose-answer table {
+  display: block;
+  font-size: 0.92em;
+  overflow-x: auto;
+}
+.prose-answer :is(th, td) {
+  border: 1px solid var(--color-line);
+  padding: 0.4em 0.7em;
+  text-align: left;
+}
+
+/* Highlighted code uses the same colours as the rest of the interface. */
+.hljs-keyword,
+.hljs-literal {
+  color: var(--source-5);
+}
+.hljs-string {
+  color: var(--source-3);
+}
+.hljs-title,
+.hljs-section {
+  color: var(--source-2);
+}
+.hljs-number,
+.hljs-attr,
+.hljs-params {
+  color: var(--source-1);
+}
+.hljs-built_in,
+.hljs-type,
+.hljs-meta {
+  color: var(--source-4);
+}
+.hljs-comment {
+  color: var(--color-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -6,16 +6,15 @@ for now.
 
 ## Status
 
-The backend can sign users in with GitHub, connect and index their repositories,
-and answer questions about the code. There is no frontend yet: use the interactive
-docs.
+Sign in with GitHub, connect and index repositories, and ask questions about the code
+in the browser. Everything runs locally for now; nothing is deployed.
 
 - [x] FastAPI backend, PostgreSQL, SQLAlchemy and Alembic
 - [x] GitHub login, sessions and repository access
 - [x] Codebase indexing
 - [x] Questions and answers with citations
 - [ ] Retrieval evaluation
-- [ ] Frontend
+- [x] Frontend
 - [ ] API in Docker
 
 ## Configuration
@@ -46,7 +45,7 @@ Then generate a client secret on the app's page, and set `GITHUB_CLIENT_ID`,
 `GITHUB_CLIENT_SECRET` and `TOKEN_ENCRYPTION_KEY` in `.env`. Finally, use
 "Install App" on the same page to choose the repositories it may read.
 
-To sign in, open <http://localhost:8000/auth/github/login>.
+To sign in, open the [frontend](#frontend).
 
 ### All variables
 
@@ -71,6 +70,33 @@ uv run ruff format .                           # format the code
 With the API running, open <http://localhost:8000/health> or the interactive
 docs at <http://localhost:8000/docs>. `/health` shows that the process is
 running; `/health/ready` also checks the database, and returns 503 if it is down.
+
+### Frontend
+
+A [Next.js](https://nextjs.org) app in `frontend/`, using TypeScript and Tailwind CSS.
+You need Node.js 20.19 or newer.
+
+Start the backend from `backend/`, telling it where to go after signing in. You can
+set `LOGIN_REDIRECT_URL` in `.env` instead:
+
+```sh
+LOGIN_REDIRECT_URL=http://localhost:3000/app uv run uvicorn app.main:create_app --factory --reload
+```
+
+In a second terminal, from `frontend/`:
+
+```sh
+npm install      # the first time only
+npm run dev      # then open http://localhost:3000
+npm run check    # lint, type check, tests and a production build
+```
+
+Use `localhost`, not `127.0.0.1`: the login cookie belongs to that name.
+
+The browser only talks to Next.js, which passes `/api/*` on to the backend. Because
+everything has one address, the login cookie works without CORS rules. Set
+`BACKEND_URL` in `frontend/.env.local` if the backend runs elsewhere (see
+`frontend/.env.example`). The frontend needs no secrets.
 
 ### Indexing
 
@@ -109,9 +135,8 @@ minute's tokens, so only the best code that fits is sent. When a limit is reache
 API answers 429 and nothing is saved. There is no switch to a paid service. Your
 account's own limits are at <https://console.groq.com/settings/limits>.
 
-To try it, sign in at <http://localhost:8000/auth/github/login>, then use
-<http://localhost:8000/docs> in the same browser: list and connect a repository,
-start indexing, run the worker, and ask.
+To try the API by itself, sign in through the frontend, then open
+<http://localhost:8000/docs> in the same browser.
 
 Before making this public, limit who can sign in and how much they can use. Anyone
 with a GitHub account can sign in, and indexing and questions use up your keys' limits.
