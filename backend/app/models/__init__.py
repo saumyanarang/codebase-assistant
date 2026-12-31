@@ -1,0 +1,12 @@
+"""Database models.
+
+Every model must be imported here. Alembic compares Base.metadata with the
+database, and a model only appears in the metadata once it has been imported.
+"""
+
+from app.models.base import Base
+from app.models.repo_access import RepoAccess
+from app.models.repository import Repository
+from app.models.user import User
+
+__all__ = ["Base", "RepoAccess", "Repository", "User"]

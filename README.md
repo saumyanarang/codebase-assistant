@@ -55,6 +55,25 @@ With the API running, open <http://localhost:8000/health> or the interactive
 docs at <http://localhost:8000/docs>. `/health` shows that the process is
 running; `/health/ready` also checks the database, and returns 503 if it is down.
 
+### Database migrations
+
+Tables are only ever changed through [Alembic](https://alembic.sqlalchemy.org)
+migrations in `backend/migrations/versions/`. These commands use `DATABASE_URL`:
+
+```sh
+uv run alembic upgrade head        # apply all new migrations
+uv run alembic current             # show which migration the database is on
+uv run alembic check               # report models that have no migration yet
+uv run alembic upgrade head --sql  # print the SQL without running it
+uv run alembic revision --autogenerate -m "describe the change"
+```
+
+Always read a generated migration before applying it. Do not run
+`alembic downgrade` against a database you care about: it drops tables and the
+data in them. The tests check rollbacks on the test database instead.
+
+### Database tests
+
 Database tests connect to `TEST_DATABASE_URL`, so they need network access. They
 refuse to run if it points to the same database as `DATABASE_URL`.
 
