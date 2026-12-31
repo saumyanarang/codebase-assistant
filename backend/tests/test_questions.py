@@ -18,7 +18,7 @@ from app.services.answer_model import (
     Paragraph,
     SourceCitation,
 )
-from app.services.embeddings import EmbeddingError
+from app.services.embeddings import EmbeddingError, EmbeddingLimitError
 from app.services.indexing import Indexer
 
 pytestmark = pytest.mark.anyio
@@ -193,14 +193,18 @@ async def test_failures_save_nothing_and_hide_details(
 async def test_the_rate_limit_tells_the_user_when_to_try_again(
     api: httpx.AsyncClient,
     url: str,
+    embedder: FakeEmbedder,
     answer_model: FakeAnswerModel,
     db_session: AsyncSession,
 ) -> None:
     answer_model.error = AnswerLimitError(retry_after=8)
-    response = await api.post(f"{url}/questions", json={"question": "How?"})
+    first = await api.post(f"{url}/questions", json={"question": "How?"})
+    embedder.error = EmbeddingLimitError()
+    second = await api.post(f"{url}/questions", json={"question": "How?"})
 
-    assert response.status_code == 429
-    assert response.headers["retry-after"] == "8"
+    assert [first.status_code, second.status_code] == [429, 429]
+    assert first.headers["retry-after"] == "8"
+    assert second.headers["retry-after"] == "61"
     assert await db_session.scalar(select(func.count()).select_from(Message)) == 0
 
 

@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from app.services.answer_model import AnswerError, AnswerLimitError
-from app.services.embeddings import EmbeddingError
+from app.services.embeddings import EmbeddingError, EmbeddingLimitError
 from app.services.github import GitHubAuthError, GitHubError
 from app.services.questions import ConversationNotFoundError, NotIndexedError
 from app.services.repositories import RepositoryNotFoundError
@@ -46,7 +46,9 @@ async def _answering(request: Request, error: Exception) -> JSONResponse:
     return _answer(status.HTTP_502_BAD_GATEWAY, "Answering is not available right now")
 
 
-async def _answer_limit(request: Request, error: AnswerLimitError) -> JSONResponse:
+async def _answer_limit(
+    request: Request, error: AnswerLimitError | EmbeddingLimitError
+) -> JSONResponse:
     response = _answer(
         status.HTTP_429_TOO_MANY_REQUESTS,
         "The free limit for answers is reached. Try again later.",
@@ -66,3 +68,4 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(EmbeddingError, _answering)
     app.add_exception_handler(AnswerError, _answering)
     app.add_exception_handler(AnswerLimitError, _answer_limit)
+    app.add_exception_handler(EmbeddingLimitError, _answer_limit)

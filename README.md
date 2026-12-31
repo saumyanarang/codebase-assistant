@@ -85,6 +85,11 @@ The worker needs the GitHub settings and `VOYAGE_API_KEY`. While it waits, it as
 the database for jobs every 5 seconds, which stops Neon from going to sleep, so
 prefer `--once` during development. `GET /repositories/{id}/index` shows progress.
 
+Without a payment method, Voyage allows 3 requests and 10,000 tokens per minute. The
+worker stays below that by sending about one batch per minute, so the first indexing
+takes a while: roughly 13 minutes for this repository. Later runs only embed files that
+changed.
+
 ### Questions
 
 `POST /repositories/{id}/questions` answers a question about an indexed repository.

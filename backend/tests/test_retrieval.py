@@ -90,9 +90,8 @@ async def save_files(
     embedder = FakeEmbedder()
     for path, source in files.items():
         chunks = chunk_python(source)
-        vectors = await embedder.embed_documents(
-            [f"{path}\n{c.symbol}\n{c.content}" for c in chunks]
-        )
+        texts = [f"{path}\n{c.symbol}\n{c.content}" for c in chunks]
+        vectors = [v async for batch in embedder.embed_documents(texts) for v in batch]
         file = File(
             repository_id=repository.id, path=path, content_hash="x", line_count=99
         )

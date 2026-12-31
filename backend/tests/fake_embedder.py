@@ -3,7 +3,7 @@
 import hashlib
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 
 from app.services.embeddings import EMBEDDING_DIMENSIONS
 
@@ -19,11 +19,14 @@ class FakeEmbedder:
         self.documents: list[str] = []
         self.error: Exception | None = None
 
-    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+    async def embed_documents(
+        self, texts: Sequence[str]
+    ) -> AsyncIterator[list[list[float]]]:
         if self.error is not None:
             raise self.error
         self.documents += texts
-        return [self._embed(text) for text in texts]
+        for text in texts:
+            yield [self._embed(text)]
 
     async def embed_query(self, text: str) -> list[float]:
         if self.error is not None:

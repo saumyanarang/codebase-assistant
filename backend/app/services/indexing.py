@@ -28,6 +28,7 @@ from app.services.embeddings import (
     Embedder,
     EmbeddingConfigurationError,
     EmbeddingError,
+    EmbeddingLimitError,
 )
 from app.services.github import (
     GitHubAuthError,
@@ -44,7 +45,6 @@ logger = logging.getLogger(__name__)
 # Change this when filtering or chunking changes, so every file is indexed again.
 PIPELINE_VERSION = "1"
 MAX_CHUNKS = 20_000
-CHUNKS_PER_STEP = 128
 ROWS_PER_INSERT = 200
 
 
@@ -163,17 +163,18 @@ class Indexer:
             ends.append((ends[-1] if ends else 0) + len(file.chunks))
         unchanged = total - len(files)
 
-        vectors: list[list[float]] = []
-        while True:
-            done = unchanged + sum(end <= len(vectors) for end in ends)
+        async def report(embedded: int) -> None:
+            done = unchanged + sum(end <= embedded for end in ends)
             async with self._sessions() as session:
                 await jobs.report_progress(session, job, done, total)
-            if len(vectors) == len(texts):
-                return vectors
-            start = len(vectors)
-            vectors += await self._embedder.embed_documents(
-                texts[start : start + CHUNKS_PER_STEP]
-            )
+
+        vectors: list[list[float]] = []
+        await report(0)
+        async for batch in self._embedder.embed_documents(texts):
+            vectors += batch
+            # This also extends the lease, so a slow job is not taken over.
+            await report(len(vectors))
+        return vectors
 
     async def _save(
         self,
@@ -252,6 +253,8 @@ def _explain(error: Exception) -> tuple[str, bool]:
             return "GitHub is not available right now.", True
         case EmbeddingConfigurationError():
             return "The embedding service is not set up correctly.", False
+        case EmbeddingLimitError():
+            return "The embedding service's rate limit is reached.", True
         case EmbeddingError():
             return "The embedding service is not available right now.", True
         case _:

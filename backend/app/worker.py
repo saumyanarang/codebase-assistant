@@ -20,6 +20,7 @@ from app.services.embeddings import VoyageEmbedder
 from app.services.indexing import Indexer
 
 POLL_SECONDS = 5
+EMBEDDING_TIMEOUT_SECONDS = 60
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,7 @@ async def work(settings: Settings, *, once: bool) -> None:
             httpx.AsyncClient(
                 timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=True
             ) as http,
-            httpx.AsyncClient(timeout=60) as embedding_http,
+            httpx.AsyncClient(timeout=EMBEDDING_TIMEOUT_SECONDS) as embedding_http,
         ):
             login = create_github_login(settings, http)
             if login is None or settings.voyage_api_key is None:
