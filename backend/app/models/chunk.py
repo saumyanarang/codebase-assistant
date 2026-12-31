@@ -4,13 +4,40 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import CheckConstraint, ForeignKey, Identity, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    Computed,
+    ForeignKey,
+    Identity,
+    Index,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, text_enum
 
 if TYPE_CHECKING:
     from app.models.file import File
+
+
+def _words(column: str) -> str:
+    """Return SQL that turns code into separate words for keyword search.
+
+    PostgreSQL's own rules are made for prose. They would keep "os.path.join" as
+    one word. This splits at capital letters and at everything that is not a letter
+    or digit. Questions are split the same way in services/retrieval.py.
+    """
+    spaced = rf"regexp_replace({column}, '([a-z0-9])([A-Z])', '\1 \2', 'g')"
+    words = f"regexp_replace({spaced}, '[^a-zA-Z0-9]+', ' ', 'g')"
+    return f"to_tsvector('simple'::regconfig, {words})"
+
+
+# Weight A counts a match in the name for much more than one in the code.
+SEARCH_VECTOR_SQL = (
+    f"setweight({_words("coalesce(symbol, '')")}, 'A') || "
+    f"setweight({_words('content')}, 'D')"
+)
 
 
 class ChunkKind(StrEnum):
@@ -34,6 +61,7 @@ class Chunk(TimestampMixin, Base):
         CheckConstraint(
             "start_line >= 1 AND end_line >= start_line", name="valid_line_range"
         ),
+        Index("ix_chunks_search_vector", "search_vector", postgresql_using="gin"),
     )
 
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
@@ -48,5 +76,9 @@ class Chunk(TimestampMixin, Base):
     # Search compares this with every chunk of one repository. That is exact, and
     # fast at this size. An approximate index would only help with far more rows.
     embedding: Mapped[list[float]] = mapped_column(Vector(1024), deferred=True)
+    # Filled in by PostgreSQL whenever a chunk is saved.
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed(SEARCH_VECTOR_SQL, persisted=True), deferred=True
+    )
 
     file: Mapped["File"] = relationship(back_populates="chunks", lazy="raise")

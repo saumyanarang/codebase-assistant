@@ -6,13 +6,14 @@ for now.
 
 ## Status
 
-The backend can sign users in with GitHub, connect their repositories and index
-their Python code. Question answering comes next.
+The backend can sign users in with GitHub, connect and index their repositories,
+and answer questions about the code. There is no frontend yet: use the interactive
+docs.
 
 - [x] FastAPI backend, PostgreSQL, SQLAlchemy and Alembic
 - [x] GitHub login, sessions and repository access
 - [x] Codebase indexing
-- [ ] Questions and answers with citations
+- [x] Questions and answers with citations
 - [ ] Retrieval evaluation
 - [ ] Frontend
 - [ ] API in Docker
@@ -83,6 +84,23 @@ uv run python -m app.worker --once   # stop when there are none left
 The worker needs the GitHub settings and `VOYAGE_API_KEY`. While it waits, it asks
 the database for jobs every 5 seconds, which stops Neon from going to sleep, so
 prefer `--once` during development. `GET /repositories/{id}/index` shows progress.
+
+### Questions
+
+`POST /repositories/{id}/questions` answers a question about an indexed repository.
+It needs `VOYAGE_API_KEY` and `ANTHROPIC_API_KEY`.
+
+1. Search by meaning (vectors) and by name (keywords), and combine the rankings.
+2. Claude answers from the code that was found, citing lines for each paragraph.
+3. Each citation is checked against that code. Paragraphs without a valid citation
+   are removed. If nothing is left, the reply says there was not enough evidence.
+
+To try it, sign in at <http://localhost:8000/auth/github/login>, then use
+<http://localhost:8000/docs> in the same browser: list and connect a repository,
+start indexing, run the worker, and ask.
+
+Before making this public, limit who can sign in and how much they can use. Anyone
+with a GitHub account can sign in, and indexing and questions use your paid keys.
 
 ### Database migrations
 

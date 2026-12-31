@@ -19,6 +19,7 @@ The goal is to build a reliable, secure, scalable and explainable MVP.
 - Alembic
 - Background job worker, with PostgreSQL as its queue (Redis is not used yet)
 - Voyage AI for embeddings
+- Claude API for answers
 - Tree-sitter for code parsing
 
 ### Frontend

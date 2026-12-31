@@ -12,6 +12,7 @@ from alembic.config import Config
 from cryptography.fernet import Fernet
 from database_safety import require_separate_database
 from dotenv import dotenv_values
+from fake_answer_model import FakeAnswerModel
 from fake_embedder import FakeEmbedder
 from fake_github import FakeGitHub
 from pydantic import SecretStr
@@ -27,6 +28,7 @@ from app.core.config import ENV_FILE, Settings
 from app.core.database import create_engine, get_session
 from app.main import create_app, create_github_login
 from app.services.indexing import Indexer
+from app.services.questions import QuestionService
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -121,7 +123,11 @@ def api_settings(migrated_settings: Settings) -> Settings:
 
 @pytest.fixture
 async def api(
-    api_settings: Settings, github: FakeGitHub, db_session: AsyncSession
+    api_settings: Settings,
+    github: FakeGitHub,
+    embedder: FakeEmbedder,
+    answer_model: FakeAnswerModel,
+    db_session: AsyncSession,
 ) -> AsyncIterator[httpx.AsyncClient]:
     """Return a browser-like client for the API, connected to the fake GitHub."""
     app = create_app(api_settings)
@@ -135,6 +141,7 @@ async def api(
     app.dependency_overrides[get_session] = session_for_request
     async with httpx.AsyncClient(transport=github.transport()) as github_http:
         app.state.github_login = create_github_login(api_settings, github_http)
+        app.state.question_service = QuestionService(embedder, answer_model)
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
             transport=transport, base_url="http://localhost"
@@ -145,6 +152,11 @@ async def api(
 @pytest.fixture
 def embedder() -> FakeEmbedder:
     return FakeEmbedder()
+
+
+@pytest.fixture
+def answer_model() -> FakeAnswerModel:
+    return FakeAnswerModel()
 
 
 @pytest.fixture

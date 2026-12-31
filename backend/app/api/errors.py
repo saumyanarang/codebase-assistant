@@ -5,7 +5,10 @@ import logging
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
+from app.services.answer_model import AnswerError
+from app.services.embeddings import EmbeddingError
 from app.services.github import GitHubAuthError, GitHubError
+from app.services.questions import ConversationNotFoundError, NotIndexedError
 from app.services.repositories import RepositoryNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -30,8 +33,25 @@ async def _repository_not_found(request: Request, error: Exception) -> JSONRespo
     return _answer(status.HTTP_404_NOT_FOUND, "Repository not found")
 
 
+async def _conversation_not_found(request: Request, error: Exception) -> JSONResponse:
+    return _answer(status.HTTP_404_NOT_FOUND, "Conversation not found")
+
+
+async def _not_indexed(request: Request, error: Exception) -> JSONResponse:
+    return _answer(status.HTTP_409_CONFLICT, "Index the repository first")
+
+
+async def _answering(request: Request, error: Exception) -> JSONResponse:
+    logger.error("Answering failed: %s", error)
+    return _answer(status.HTTP_502_BAD_GATEWAY, "Answering is not available right now")
+
+
 def add_error_handlers(app: FastAPI) -> None:
     """Register the handlers. The most specific matching class is used."""
     app.add_exception_handler(GitHubAuthError, _github_auth)
     app.add_exception_handler(GitHubError, _github)
     app.add_exception_handler(RepositoryNotFoundError, _repository_not_found)
+    app.add_exception_handler(ConversationNotFoundError, _conversation_not_found)
+    app.add_exception_handler(NotIndexedError, _not_indexed)
+    app.add_exception_handler(EmbeddingError, _answering)
+    app.add_exception_handler(AnswerError, _answering)

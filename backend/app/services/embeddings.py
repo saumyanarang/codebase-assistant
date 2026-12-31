@@ -54,7 +54,9 @@ class VoyageEmbedder:
         http: httpx.AsyncClient,
         api_key: SecretStr,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        max_tries: int = MAX_TRIES,
     ) -> None:
+        self._max_tries = max_tries
         self._http = http
         self._api_key = api_key
         self._sleep = sleep
@@ -95,7 +97,7 @@ class VoyageEmbedder:
         """Send a request, waiting and trying again after temporary failures."""
         headers = {"Authorization": f"Bearer {self._api_key.get_secret_value()}"}
         problem = ""
-        for attempt in range(MAX_TRIES):
+        for attempt in range(self._max_tries):
             if attempt:
                 await self._sleep(2**attempt)
             try:
