@@ -3,17 +3,23 @@
 import os
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from urllib.parse import parse_qs
 
+import httpx2 as httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.fernet import Fernet
 from database_safety import require_separate_database
 from dotenv import dotenv_values
+from fake_github import FakeGitHub
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 from temporary_schema import temporary_schema
 
 from app.core.config import ENV_FILE, Settings
-from app.core.database import create_engine
+from app.core.database import create_engine, get_session
+from app.main import create_app, create_github_login
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -87,3 +93,54 @@ async def db_session(db_connection: AsyncConnection) -> AsyncIterator[AsyncSessi
         join_transaction_mode="create_savepoint",
     ) as session:
         yield session
+
+
+@pytest.fixture
+def github() -> FakeGitHub:
+    return FakeGitHub()
+
+
+@pytest.fixture
+def api_settings(migrated_settings: Settings) -> Settings:
+    """Return settings with GitHub login configured, using made-up credentials."""
+    return migrated_settings.model_copy(
+        update={
+            "github_client_id": "test-client-id",
+            "github_client_secret": SecretStr("test-client-secret"),
+            "token_encryption_key": SecretStr(Fernet.generate_key().decode()),
+        }
+    )
+
+
+@pytest.fixture
+async def api(
+    api_settings: Settings, github: FakeGitHub, db_session: AsyncSession
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Return a browser-like client for the API, connected to the fake GitHub."""
+    app = create_app(api_settings)
+
+    async def session_for_request() -> AsyncIterator[AsyncSession]:
+        # Behave like a new session: forget objects and anything uncommitted.
+        db_session.expunge_all()
+        yield db_session
+        await db_session.rollback()
+
+    app.dependency_overrides[get_session] = session_for_request
+    async with httpx.AsyncClient(transport=github.transport()) as github_http:
+        app.state.github_login = create_github_login(api_settings, github_http)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://localhost"
+        ) as client:
+            yield client
+
+
+async def sign_in(api: httpx.AsyncClient, github: FakeGitHub) -> httpx.Response:
+    """Go through the whole login as a browser would."""
+    redirect = await api.get("/auth/github/login")
+    query = redirect.headers["location"].partition("?")[2]
+    sent = {name: values[0] for name, values in parse_qs(query).items()}
+    code = github.approve(sent["code_challenge"])
+    return await api.get(
+        "/auth/github/callback", params={"code": code, "state": sent["state"]}
+    )

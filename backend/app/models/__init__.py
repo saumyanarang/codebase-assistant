@@ -8,11 +8,13 @@ from app.models.base import Base
 from app.models.chunk import Chunk, ChunkKind
 from app.models.conversation import Conversation
 from app.models.file import File
+from app.models.github_token import GitHubToken
 from app.models.index_job import IndexJob, JobStatus
 from app.models.message import Message, MessageRole
 from app.models.repo_access import RepoAccess
 from app.models.repository import Repository
 from app.models.user import User
+from app.models.user_session import UserSession
 
 __all__ = [
     "Base",
@@ -20,6 +22,7 @@ __all__ = [
     "ChunkKind",
     "Conversation",
     "File",
+    "GitHubToken",
     "IndexJob",
     "JobStatus",
     "Message",
@@ -27,4 +30,5 @@ __all__ = [
     "RepoAccess",
     "Repository",
     "User",
+    "UserSession",
 ]

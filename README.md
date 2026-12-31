@@ -6,20 +6,16 @@ for now.
 
 ## Status
 
-Stage 1 (backend foundation and GitHub login) is in progress. The API runs
-and connects to the database, but only has health checks so far.
+The backend can sign users in with GitHub and connect their repositories.
+Indexing and question answering come next.
 
-- [x] 1. Repository setup
-- [x] 2. FastAPI skeleton
-- [x] 3. Managed PostgreSQL
-- [x] 4. SQLAlchemy integration
-- [x] 5. Alembic migrations
-- [ ] 6. API in Docker (postponed until after Stage 1)
-- [ ] 7. GitHub App registration
-- [ ] 8. GitHub login
-- [ ] 9. Sessions and logout
-- [ ] 10. Repository list
-- [ ] 11. Final review
+- [x] FastAPI backend, PostgreSQL, SQLAlchemy and Alembic
+- [x] GitHub login, sessions and repository access
+- [ ] Codebase indexing
+- [ ] Questions and answers with citations
+- [ ] Retrieval evaluation
+- [ ] Frontend
+- [ ] API in Docker
 
 ## Configuration
 
@@ -32,6 +28,26 @@ cp .env.example .env
 The database is hosted on [Neon](https://neon.com). Create one project with two
 databases, `codebase_assistant` and `codebase_assistant_test`, and use their
 direct connection details.
+
+### GitHub App
+
+Users sign in through a [GitHub App](https://github.com/settings/apps/new), which
+can be limited to reading. Create one with these settings:
+
+| Setting | Value |
+|---|---|
+| Callback URL | `http://localhost:8000/auth/github/callback` |
+| Expire user authorization tokens | on |
+| Webhook, Active | off |
+| Repository permissions, Contents | Read-only |
+
+Then generate a client secret on the app's page, and set `GITHUB_CLIENT_ID`,
+`GITHUB_CLIENT_SECRET` and `TOKEN_ENCRYPTION_KEY` in `.env`. Finally, use
+"Install App" on the same page to choose the repositories it may read.
+
+To sign in, open <http://localhost:8000/auth/github/login>.
+
+### All variables
 
 Each variable is explained in [.env.example](.env.example). Git ignores `.env`;
 never commit real credentials.
