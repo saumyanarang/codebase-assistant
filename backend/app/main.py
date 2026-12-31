@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 import httpx2 as httpx
 from fastapi import FastAPI
 
-from app.api import auth, health, repositories
+from app.api import auth, health, indexing, repositories
 from app.api.dependencies import GitHubLogin
 from app.api.errors import add_error_handlers
 from app.core.config import Settings
@@ -76,4 +76,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(repositories.router)
+    app.include_router(indexing.router)
     return app

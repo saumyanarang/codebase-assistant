@@ -17,8 +17,8 @@ The goal is to build a reliable, secure, scalable and explainable MVP.
 - pgvector
 - SQLAlchemy
 - Alembic
-- Redis
-- Background job worker
+- Background job worker, with PostgreSQL as its queue (Redis is not used yet)
+- Voyage AI for embeddings
 - Tree-sitter for code parsing
 
 ### Frontend

@@ -30,4 +30,5 @@ def make_chunk(start_line: int = 1, end_line: int = 2) -> Chunk:
         start_line=start_line,
         end_line=end_line,
         content="def hello():\n    pass",
+        embedding=[0.0] * 1024,
     )

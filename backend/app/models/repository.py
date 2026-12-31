@@ -1,5 +1,6 @@
 """The repositories table."""
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Identity
@@ -23,6 +24,9 @@ class Repository(TimestampMixin, Base):
     full_name: Mapped[str]
     is_private: Mapped[bool]
     default_branch: Mapped[str]
+    # The commit that the stored files and chunks come from. Empty until indexed.
+    indexed_commit_sha: Mapped[str | None]
+    indexed_at: Mapped[datetime | None]
 
     repo_access: Mapped[list["RepoAccess"]] = relationship(
         back_populates="repository",

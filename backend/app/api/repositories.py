@@ -1,5 +1,6 @@
 """Listing, connecting and disconnecting repositories."""
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -23,6 +24,8 @@ class RepositoryResponse(BaseModel):
     full_name: str
     is_private: bool
     default_branch: str
+    indexed_commit_sha: str | None
+    indexed_at: datetime | None
 
 
 class AvailableRepository(BaseModel):

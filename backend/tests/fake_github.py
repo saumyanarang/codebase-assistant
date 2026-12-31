@@ -2,9 +2,23 @@
 
 import base64
 import hashlib
+import io
+import tarfile
 from urllib.parse import parse_qs
 
 import httpx2 as httpx
+
+
+def make_archive(files: dict[str, str | bytes]) -> bytes:
+    """Pack files as GitHub does: in one folder named after the repository."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        for path, content in files.items():
+            data = content.encode() if isinstance(content, str) else content
+            member = tarfile.TarInfo(f"octocat-hello-aaaaaaa/{path}")
+            member.size = len(data)
+            tar.addfile(member, io.BytesIO(data))
+    return buffer.getvalue()
 
 
 class FakeGitHub:
@@ -16,6 +30,9 @@ class FakeGitHub:
         self.installed: list[int] = []
         # Set to answer every API request with this status instead.
         self.failure: int | None = None
+        # The commit and files that every repository contains.
+        self.commit_sha = "a" * 40
+        self.files: dict[str, str | bytes] = {}
         self.token_lifetime = 28800
         self.requests: list[str] = []
         self._challenges: dict[str, str] = {}
@@ -65,9 +82,14 @@ class FakeGitHub:
             items = [self.repositories[i] for i in ids]
             return httpx.Response(200, json={"repositories": items})
         if path.startswith("/repositories/"):
-            repository = self.repositories.get(int(path.split("/")[2]))
-            if repository is not None:
+            _, _, github_id, *rest = path.split("/")
+            repository = self.repositories.get(int(github_id))
+            if repository is not None and not rest:
                 return httpx.Response(200, json=repository)
+            if repository is not None and rest == ["commits", "main"]:
+                return httpx.Response(200, json={"sha": self.commit_sha})
+            if repository is not None and rest == ["tarball", self.commit_sha]:
+                return httpx.Response(200, content=make_archive(self.files))
         return httpx.Response(404, json={"message": "Not Found"})
 
     def _token(self, form: dict[str, list[str]]) -> httpx.Response:

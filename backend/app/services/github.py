@@ -7,8 +7,9 @@ are safe to log.
 import base64
 import hashlib
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx2 as httpx
 from pydantic import BaseModel, SecretStr, ValidationError
@@ -29,6 +30,10 @@ class GitHubAuthError(GitHubError):
 
 class GitHubNotFoundError(GitHubError):
     """It does not exist, or this user may not see it. GitHub does not say which."""
+
+
+class GitHubTooLargeError(GitHubError):
+    """The repository's archive is over our limit."""
 
 
 class GitHubUser(BaseModel):
@@ -129,6 +134,46 @@ class GitHubClient:
                 found[repository.id] = repository
         return sorted(found.values(), key=lambda item: item.full_name.lower())
 
+    async def get_commit_sha(
+        self, token: SecretStr, github_id: int, branch: str
+    ) -> str:
+        """Return the newest commit of a branch."""
+        # A branch name may contain characters with a special meaning in URLs.
+        path = f"/repositories/{github_id}/commits/{quote(branch, safe='')}"
+        sha = (await self._get(path, token)).get("sha")
+        if not isinstance(sha, str):
+            raise GitHubError("GitHub sent an unexpected answer")
+        return sha
+
+    async def download_archive(
+        self,
+        token: SecretStr,
+        github_id: int,
+        commit_sha: str,
+        destination: Path,
+        max_bytes: int,
+    ) -> None:
+        """Save a commit's files as a .tar.gz, stopping if it is too large.
+
+        An archive has no Git history and, unlike "git clone", runs no Git
+        commands on untrusted data.
+        """
+        url = f"{API_URL}/repositories/{github_id}/tarball/{commit_sha}"
+        try:
+            async with self._http.stream(
+                "GET", url, headers=_api_headers(token)
+            ) as response:
+                _check_status(response)
+                size = 0
+                with destination.open("wb") as file:
+                    async for part in response.aiter_bytes():
+                        size += len(part)
+                        if size > max_bytes:
+                            raise GitHubTooLargeError("The archive is too large")
+                        file.write(part)
+        except httpx.HTTPError as error:
+            raise _connection_error(error) from None
+
     async def _request_tokens(self, **parameters: str) -> GitHubTokens:
         body = {
             "client_id": self._client_id,
@@ -178,12 +223,8 @@ class GitHubClient:
     async def _get(
         self, path: str, token: SecretStr, params: dict[str, int] | None = None
     ) -> dict[str, Any]:
-        headers = {
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token.get_secret_value()}",
-        }
         response = await self._send(
-            "GET", f"{API_URL}{path}", params=params, headers=headers
+            "GET", f"{API_URL}{path}", params=params, headers=_api_headers(token)
         )
         return _json(response)
 
@@ -192,16 +233,31 @@ class GitHubClient:
         try:
             response = await self._http.request(method, url, **options)
         except httpx.HTTPError as error:
-            raise GitHubError(
-                f"Could not reach GitHub ({type(error).__name__})"
-            ) from None
-        if response.status_code == 401:
-            raise GitHubAuthError("GitHub rejected the user's token")
-        if response.status_code == 404:
-            raise GitHubNotFoundError("GitHub did not find it")
-        if not response.is_success:
-            raise GitHubError(f"GitHub answered with status {response.status_code}")
+            raise _connection_error(error) from None
+        _check_status(response)
         return response
+
+
+def _api_headers(token: SecretStr) -> dict[str, str]:
+    return {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token.get_secret_value()}",
+    }
+
+
+def _connection_error(error: httpx.HTTPError) -> GitHubError:
+    return GitHubError(f"Could not reach GitHub ({type(error).__name__})")
+
+
+def _check_status(response: httpx.Response) -> None:
+    code = response.status_code
+    if code == 401:
+        raise GitHubAuthError("GitHub rejected the user's token")
+    # 409 means that the repository has no commits yet.
+    if code in (404, 409):
+        raise GitHubNotFoundError("GitHub did not find it")
+    if not response.is_success:
+        raise GitHubError(f"GitHub answered with status {code}")
 
 
 def _json(response: httpx.Response) -> dict[str, Any]:

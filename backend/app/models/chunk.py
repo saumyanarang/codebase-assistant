@@ -3,6 +3,7 @@
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import CheckConstraint, ForeignKey, Identity, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -44,5 +45,8 @@ class Chunk(TimestampMixin, Base):
     start_line: Mapped[int]
     end_line: Mapped[int]
     content: Mapped[str]
+    # Search compares this with every chunk of one repository. That is exact, and
+    # fast at this size. An approximate index would only help with far more rows.
+    embedding: Mapped[list[float]] = mapped_column(Vector(1024), deferred=True)
 
     file: Mapped["File"] = relationship(back_populates="chunks", lazy="raise")

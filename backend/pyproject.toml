@@ -8,9 +8,12 @@ dependencies = [
     "cryptography>=51.0.1",
     "fastapi>=0.170.8",
     "httpx2>=2.18.4",
+    "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.11",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
+    "tree-sitter>=0.27.0",
+    "tree-sitter-python>=0.25.0",
     "uvicorn>=0.58.0",
 ]
 
@@ -21,8 +24,8 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-# Four processes: tests mostly wait for the remote database.
-addopts = "-n 4"
+# Eight processes: tests mostly wait for the remote database.
+addopts = "-n 8"
 
 [tool.ruff]
 line-length = 88

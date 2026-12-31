@@ -6,12 +6,12 @@ for now.
 
 ## Status
 
-The backend can sign users in with GitHub and connect their repositories.
-Indexing and question answering come next.
+The backend can sign users in with GitHub, connect their repositories and index
+their Python code. Question answering comes next.
 
 - [x] FastAPI backend, PostgreSQL, SQLAlchemy and Alembic
 - [x] GitHub login, sessions and repository access
-- [ ] Codebase indexing
+- [x] Codebase indexing
 - [ ] Questions and answers with citations
 - [ ] Retrieval evaluation
 - [ ] Frontend
@@ -71,6 +71,19 @@ With the API running, open <http://localhost:8000/health> or the interactive
 docs at <http://localhost:8000/docs>. `/health` shows that the process is
 running; `/health/ready` also checks the database, and returns 503 if it is down.
 
+### Indexing
+
+`POST /repositories/{id}/index` adds a job, and a separate worker process runs it:
+
+```sh
+uv run python -m app.worker          # keep waiting for jobs
+uv run python -m app.worker --once   # stop when there are none left
+```
+
+The worker needs the GitHub settings and `VOYAGE_API_KEY`. While it waits, it asks
+the database for jobs every 5 seconds, which stops Neon from going to sleep, so
+prefer `--once` during development. `GET /repositories/{id}/index` shows progress.
+
 ### Database migrations
 
 Tables are only ever changed through [Alembic](https://alembic.sqlalchemy.org)
@@ -93,7 +106,7 @@ data in them. The tests check rollbacks on the test database instead.
 Database tests connect to `TEST_DATABASE_URL`, so they need network access. They
 refuse to run if it points to the same database as `DATABASE_URL`.
 
-Tests run in four parallel processes. Each creates a temporary schema (a private
+Tests run in eight parallel processes. Each creates a temporary schema (a private
 set of tables), migrates it, and drops it afterwards. If a run is killed, an
 unused schema named `test_...` can be left behind; it is safe to delete.
 

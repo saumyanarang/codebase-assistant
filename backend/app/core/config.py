@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # Where the browser goes after signing in. Will become the frontend's address.
     login_redirect_url: str = "/auth/me"
 
+    # Voyage AI, which creates the embeddings. Only indexing and questions need it.
+    voyage_api_key: SecretStr | None = None
+
     @field_validator("database_url")
     @classmethod
     def require_psycopg_driver(cls, value: SecretStr) -> SecretStr:

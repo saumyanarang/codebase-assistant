@@ -12,14 +12,21 @@ from alembic.config import Config
 from cryptography.fernet import Fernet
 from database_safety import require_separate_database
 from dotenv import dotenv_values
+from fake_embedder import FakeEmbedder
 from fake_github import FakeGitHub
 from pydantic import SecretStr
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+)
 from temporary_schema import temporary_schema
 
 from app.core.config import ENV_FILE, Settings
 from app.core.database import create_engine, get_session
 from app.main import create_app, create_github_login
+from app.services.indexing import Indexer
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -133,6 +140,29 @@ async def api(
             transport=transport, base_url="http://localhost"
         ) as client:
             yield client
+
+
+@pytest.fixture
+def embedder() -> FakeEmbedder:
+    return FakeEmbedder()
+
+
+@pytest.fixture
+async def indexer(
+    api_settings: Settings,
+    github: FakeGitHub,
+    embedder: FakeEmbedder,
+    db_connection: AsyncConnection,
+) -> AsyncIterator[Indexer]:
+    """Return an indexer that shares the test's transaction and fake GitHub."""
+    sessions = async_sessionmaker(
+        db_connection,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    async with httpx.AsyncClient(transport=github.transport()) as http:
+        login = create_github_login(api_settings, http)
+        yield Indexer(sessions, login.client, login.cipher, embedder)
 
 
 async def sign_in(api: httpx.AsyncClient, github: FakeGitHub) -> httpx.Response:
