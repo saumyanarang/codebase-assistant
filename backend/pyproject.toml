@@ -1,0 +1,37 @@
+[project]
+name = "codebase-assistant-backend"
+version = "0.1.0"
+description = "API for the Codebase Assistant"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi>=0.170.8",
+    "psycopg[binary]>=3.3.11",
+    "pydantic-settings>=2.16.4",
+    "uvicorn>=0.58.0",
+]
+
+[tool.uv]
+# This is an application we run, not a library we publish.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+# E/F: errors, I: import order, B: likely bugs, UP: modern syntax, S: security
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest tests are written with plain assert statements.
+"tests/*" = ["S101"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
