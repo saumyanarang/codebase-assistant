@@ -6,8 +6,10 @@ database, and a model only appears in the metadata once it has been imported.
 
 from app.models.base import Base
 from app.models.chunk import Chunk, ChunkKind
+from app.models.conversation import Conversation
 from app.models.file import File
 from app.models.index_job import IndexJob, JobStatus
+from app.models.message import Message, MessageRole
 from app.models.repo_access import RepoAccess
 from app.models.repository import Repository
 from app.models.user import User
@@ -16,9 +18,12 @@ __all__ = [
     "Base",
     "Chunk",
     "ChunkKind",
+    "Conversation",
     "File",
     "IndexJob",
     "JobStatus",
+    "Message",
+    "MessageRole",
     "RepoAccess",
     "Repository",
     "User",
