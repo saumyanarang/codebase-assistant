@@ -1,9 +1,12 @@
 import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { GitHubMark } from "@/components/ui/github-mark";
 import { Logo } from "@/components/ui/logo";
 import { LOGIN_URL } from "@/lib/api";
 import { ExampleAnswer } from "./example-answer";
+
+const big = "px-5 py-3 text-base";
 
 const steps = [
   {
@@ -21,10 +24,10 @@ const steps = [
 ];
 
 export function Landing({
-  signedOut,
+  notice,
   hasSession,
 }: {
-  signedOut: boolean;
+  notice: string | undefined;
   hasSession: boolean;
 }) {
   return (
@@ -46,24 +49,38 @@ export function Landing({
               links to the exact files and lines it came from.
             </p>
 
-            {signedOut && (
+            {notice && (
               <p role="status" className="mt-6 text-sm text-accent">
-                You&apos;ve been signed out. Sign in again to continue.
+                {notice}
               </p>
             )}
             <div className="mt-8 flex flex-wrap gap-3">
-              {hasSession ? (
-                <a href="/app" className={buttonClass("primary", "px-5 py-3 text-base")}>
+              {hasSession && (
+                // A page load, because the workspace needs a fresh start.
+                <a href="/app" className={buttonClass("primary", big)}>
                   Open your workspace
                   <ArrowRight className="size-4" aria-hidden="true" />
                 </a>
-              ) : (
-                <a href={LOGIN_URL} className={buttonClass("primary", "px-5 py-3 text-base")}>
+              )}
+              <Link
+                href="/demo"
+                className={buttonClass(hasSession ? "secondary" : "primary", big)}
+              >
+                Try the demo
+                {!hasSession && <ArrowRight className="size-4" aria-hidden="true" />}
+              </Link>
+              {!hasSession && (
+                <a href={LOGIN_URL} className={buttonClass("secondary", big)}>
                   <GitHubMark className="size-5" />
                   Sign in with GitHub
                 </a>
               )}
             </div>
+            {!hasSession && (
+              <p className="mt-4 text-sm text-soft">
+                The demo needs no account. Signing in is by invitation.
+              </p>
+            )}
             <p className="mt-5 max-w-[52ch] text-sm leading-relaxed text-muted">
               Code you index is sent to Voyage AI to make it searchable. Your questions,
               with the code found for them, are sent to Groq to write the answer.

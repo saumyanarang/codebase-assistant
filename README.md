@@ -7,7 +7,8 @@ for now.
 ## Status
 
 Sign in with GitHub, connect and index repositories, and ask questions about the code
-in the browser. Everything runs locally for now; nothing is deployed.
+in the browser. A read-only demo at `/demo` shows saved answers without signing in.
+Everything runs locally for now; it is prepared for [deployment](#deployment).
 
 - [x] FastAPI backend, PostgreSQL, SQLAlchemy and Alembic
 - [x] GitHub login, sessions and repository access
@@ -51,6 +52,33 @@ To sign in, open the [frontend](#frontend).
 
 Each variable is explained in [.env.example](.env.example). Git ignores `.env`;
 never commit real credentials.
+
+## Deployment
+
+The plan is two Vercel projects from this repository, using the existing Neon database.
+The worker is not deployed: run it on your own machine with `--once` when needed.
+
+| | Backend project | Frontend project |
+|---|---|---|
+| Root directory | `backend` | `frontend` |
+| Variables | see below | `BACKEND_URL`: the backend's https address |
+
+Set these for the backend, for Vercel's Production environment only:
+
+| Variable | Value |
+|---|---|
+| `APP_ENV` | `production` |
+| `ALLOWED_GITHUB_IDS` | your GitHub account number |
+| `DATABASE_URL` | as in `.env`, but `sslrootcert` must name a file on Vercel's Linux |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | as in `.env` |
+| `TOKEN_ENCRYPTION_KEY` | exactly as in `.env`, or saved GitHub tokens become unreadable |
+| `VOYAGE_API_KEY`, `GROQ_API_KEY` | as in `.env` |
+| `GITHUB_CALLBACK_URL` | `https://FRONTEND/auth/github/callback` |
+| `LOGIN_REDIRECT_URL` | `https://FRONTEND/app` |
+
+In the GitHub App, add the new callback URL and keep the one for localhost. GitHub must
+return to the *frontend*, which passes the request on, so that the login cookies belong
+to the site the visitor sees.
 
 ## Development
 
@@ -138,8 +166,21 @@ account's own limits are at <https://console.groq.com/settings/limits>.
 To try the API by itself, sign in through the frontend, then open
 <http://localhost:8000/docs> in the same browser.
 
-Before making this public, limit who can sign in and how much they can use. Anyone
-with a GitHub account can sign in, and indexing and questions use up your keys' limits.
+### Who may do what
+
+The server checks every request itself; the frontend only decides what to show.
+
+- **Visitors** can only see the demo. It is part of the frontend and never calls the API.
+- **Invited accounts** (`ALLOWED_GITHUB_IDS`) can sign in, and see only their own
+  conversations and the repositories GitHub lets them see. This is checked on every
+  request. Production refuses to start without this list.
+- **Daily limits** per user protect the API keys: `DAILY_QUESTION_LIMIT` and
+  `DAILY_INDEX_LIMIT`. They count saved questions, so failed ones and those in deleted
+  conversations do not count.
+- **No response may be cached**, by browsers or by a hosting service.
+
+The demo's answers in `frontend/src/components/demo/conversations.json` were written by
+the real search, model and citation check, then checked against the code they cite.
 
 ### Database migrations
 

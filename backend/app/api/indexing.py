@@ -5,11 +5,12 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict
 
-from app.api.dependencies import CurrentUser
+from app.api.dependencies import CurrentUser, SettingsDep
 from app.api.repositories import AccessibleRepository
 from app.core.database import SessionDep
 from app.models import JobStatus
 from app.services import jobs
+from app.services.limits import check_index_limit
 
 router = APIRouter(prefix="/repositories/{repository_id}/index", tags=["indexing"])
 
@@ -32,13 +33,17 @@ class IndexJobResponse(BaseModel):
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
 async def start_indexing(
-    repository: AccessibleRepository, user: CurrentUser, session: SessionDep
+    repository: AccessibleRepository,
+    user: CurrentUser,
+    session: SessionDep,
+    settings: SettingsDep,
 ) -> IndexJobResponse:
     """Ask for the newest code to be indexed.
 
     The worker does the work, so this answers immediately. If a job is already
     waiting or running, that one is returned.
     """
+    await check_index_limit(session, user.id, settings.daily_index_limit)
     job = await jobs.enqueue(session, repository.id, user.id)
     return IndexJobResponse.model_validate(job)
 

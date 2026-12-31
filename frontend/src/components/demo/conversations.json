@@ -1,0 +1,180 @@
+{
+  "repository": "saumyanarang/codebase-assistant",
+  "commit": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+  "conversations": [
+    [
+      {
+        "role": "user",
+        "content": "How does the app stop the AI from inventing sources?",
+        "citations": []
+      },
+      {
+        "role": "assistant",
+        "content": "After the model generates an answer, the system validates every citation it contains against the list of retrieved sources. The helper `_is_valid` checks that the citation’s source index is within the range of provided sources and that the cited line numbers fall inside the source’s actual line span. If a citation fails these checks, it is rejected, preventing the model from inventing or fabricating sources that were not part of the retrieved material. [1]",
+        "citations": [
+          {
+            "number": 1,
+            "path": "backend/app/services/questions.py",
+            "symbol": "_is_valid",
+            "start_line": 138,
+            "end_line": 144,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/questions.py#L138-L144"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "How is the GitHub login protected against forged callbacks?",
+        "citations": []
+      },
+      {
+        "role": "assistant",
+        "content": "When the login is started a cookie is set that contains a random \"state\" value and a PKCE code verifier. The callback handler reads the expected state from this cookie and compares it with the state parameter returned by GitHub using a constant‑time comparison (secrets.compare_digest). If the values differ, the request is rejected, preventing an attacker from forging a callback that could sign a victim into an attacker‑controlled account. [1][2]",
+        "citations": [
+          {
+            "number": 1,
+            "path": "backend/app/api/auth.py",
+            "symbol": "start_login",
+            "start_line": 42,
+            "end_line": 49,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/api/auth.py#L42-L49"
+          },
+          {
+            "number": 2,
+            "path": "backend/app/api/auth.py",
+            "symbol": "finish_login",
+            "start_line": 68,
+            "end_line": 75,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/api/auth.py#L68-L75"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": "How are the GitHub tokens stored afterwards?",
+        "citations": []
+      },
+      {
+        "role": "assistant",
+        "content": "After a successful login, the tokens are saved in the `github_tokens` table as encrypted strings. The `GitHubToken` model defines `access_token_encrypted` and `refresh_token_encrypted` columns that store the encrypted access and refresh tokens, respectively, while the optional `access_token_expires_at` column records the expiration time. [1]\n\nThe test suite confirms that the plaintext tokens are never stored directly: after signing in, the stored `access_token_encrypted` and `refresh_token_encrypted` values do not contain the original token strings. [2]",
+        "citations": [
+          {
+            "number": 1,
+            "path": "backend/app/models/github_token.py",
+            "symbol": "GitHubToken",
+            "start_line": 14,
+            "end_line": 22,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/models/github_token.py#L14-L22"
+          },
+          {
+            "number": 2,
+            "path": "backend/tests/test_auth.py",
+            "symbol": "test_stored_tokens_and_sessions_are_not_readable",
+            "start_line": 110,
+            "end_line": 116,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/tests/test_auth.py#L110-L116"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "What happens to an indexing job if its worker dies?",
+        "citations": []
+      },
+      {
+        "role": "assistant",
+        "content": "When a worker dies, its lease expires and the job becomes eligible to be claimed by another worker. The next claim will see the job with status RUNNING but a lease_expires_at older than the current time, allowing it to be taken over. [1]\n\nThe new worker claims the job, increments the attempt counter, resets progress counters, and sets a fresh lease. This ensures the previous worker can no longer modify the job. [2]\n\nIf the original worker later tries to report progress, a JobLostError is raised, indicating the job is no longer owned by that worker. [3]",
+        "citations": [
+          {
+            "number": 1,
+            "path": "backend/app/services/jobs.py",
+            "symbol": "claim",
+            "start_line": 70,
+            "end_line": 82,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/jobs.py#L70-L82"
+          },
+          {
+            "number": 2,
+            "path": "backend/app/services/jobs.py",
+            "symbol": "claim",
+            "start_line": 96,
+            "end_line": 105,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/jobs.py#L96-L105"
+          },
+          {
+            "number": 3,
+            "path": "backend/tests/test_indexing.py",
+            "symbol": "test_a_dead_workers_job_is_taken_over",
+            "start_line": 224,
+            "end_line": 226,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/tests/test_indexing.py#L224-L226"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "How are vector search and keyword search combined?",
+        "citations": []
+      },
+      {
+        "role": "assistant",
+        "content": "The retrieval function runs two parallel searches: a vector‑based search that ranks chunks by cosine distance to the query embedding, and a keyword search that ranks chunks by PostgreSQL’s full‑text relevance. Each produces a CTE (by_meaning and by_keyword) that assigns a row‑number rank per chunk. [1][2]\n\nBoth CTEs are then outer‑joined to the main chunk query, so a chunk may appear from either search. The results are collected, a fused score is computed from the two ranks, and the list is sorted by that fused score before truncating to the final limit. [3]",
+        "citations": [
+          {
+            "number": 1,
+            "path": "backend/app/services/retrieval.py",
+            "symbol": "search",
+            "start_line": 61,
+            "end_line": 66,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/retrieval.py#L61-L66"
+          },
+          {
+            "number": 2,
+            "path": "backend/app/services/retrieval.py",
+            "symbol": "search",
+            "start_line": 70,
+            "end_line": 78,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/retrieval.py#L70-L78"
+          },
+          {
+            "number": 3,
+            "path": "backend/app/services/retrieval.py",
+            "symbol": "search",
+            "start_line": 98,
+            "end_line": 106,
+            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/retrieval.py#L98-L106"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "How is the iOS app released to the App Store?",
+        "citations": []
+      },
+      {
+        "role": "assistant",
+        "content": "I couldn't find enough evidence in the indexed code to answer this question.",
+        "citations": []
+      }
+    ]
+  ]
+}

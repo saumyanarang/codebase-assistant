@@ -22,6 +22,9 @@ dependencies = [
 # This is an application we run, not a library we publish.
 package = false
 
+[tool.vercel]
+entrypoint = "server:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

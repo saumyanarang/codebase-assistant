@@ -15,6 +15,7 @@ def make_client(app_env: str) -> TestClient:
     settings = Settings(
         _env_file=None,
         app_env=app_env,
+        allowed_github_ids={1},
         database_url="postgresql+psycopg://unused:unused@localhost/unused",
     )
     return TestClient(create_app(settings))

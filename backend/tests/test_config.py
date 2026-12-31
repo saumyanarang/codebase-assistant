@@ -70,6 +70,7 @@ def test_environment_variable_overrides_env_file(
     env_file = tmp_path / ".env"
     env_file.write_text("APP_ENV=development\n")
     monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("ALLOWED_GITHUB_IDS", "1")
 
     assert Settings(_env_file=env_file).app_env == "production"
 
@@ -78,3 +79,26 @@ def test_env_file_is_expected_in_the_project_root() -> None:
     project_root = Path(__file__).resolve().parents[2]
 
     assert ENV_FILE == project_root / ".env"
+
+
+def test_production_refuses_to_start_without_invitations() -> None:
+    with pytest.raises(ValidationError, match="ALLOWED_GITHUB_IDS"):
+        Settings(_env_file=None, app_env="production")
+
+
+def test_invited_accounts_are_read_from_a_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALLOWED_GITHUB_IDS", "12, 34,")
+    settings = Settings(_env_file=None, app_env="production")
+
+    assert settings.allowed_github_ids == {12, 34}
+    assert settings.may_sign_in(34)
+    assert not settings.may_sign_in(56)
+
+
+def test_anyone_may_sign_in_during_development(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ALLOWED_GITHUB_IDS", raising=False)
+    assert Settings(_env_file=None, app_env="development").may_sign_in(56)

@@ -10,6 +10,7 @@ from groq import AsyncGroq
 from app.api import auth, health, indexing, questions, repositories
 from app.api.dependencies import GitHubLogin
 from app.api.errors import add_error_handlers
+from app.core.caching import NeverCache
 from app.core.config import Settings
 from app.core.database import create_engine, create_session_factory
 from app.core.logging import protect_access_log
@@ -109,6 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.add_middleware(NeverCache)
     add_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)

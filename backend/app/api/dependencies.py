@@ -54,7 +54,8 @@ async def get_current_user(
     """Return the signed-in user, or answer 401."""
     token = request.cookies.get(session_cookie_name(settings))
     user = await find_user(session, token) if token else None
-    if user is None:
+    # Checked on every request, so removing someone from the list works at once.
+    if user is None or not settings.may_sign_in(user.github_id):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
     return user
 

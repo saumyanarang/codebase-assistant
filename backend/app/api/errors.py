@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.services.answer_model import AnswerError, AnswerLimitError
 from app.services.embeddings import EmbeddingError, EmbeddingLimitError
 from app.services.github import GitHubAuthError, GitHubError
+from app.services.limits import DailyLimitError
 from app.services.questions import ConversationNotFoundError, NotIndexedError
 from app.services.repositories import RepositoryNotFoundError
 
@@ -58,6 +59,15 @@ async def _answer_limit(
     return response
 
 
+async def _daily_limit(request: Request, error: DailyLimitError) -> JSONResponse:
+    response = _answer(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "You have reached the daily limit. Try again later.",
+    )
+    response.headers["Retry-After"] = str(error.retry_after)
+    return response
+
+
 def add_error_handlers(app: FastAPI) -> None:
     """Register the handlers. The most specific matching class is used."""
     app.add_exception_handler(GitHubAuthError, _github_auth)
@@ -67,5 +77,6 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotIndexedError, _not_indexed)
     app.add_exception_handler(EmbeddingError, _answering)
     app.add_exception_handler(AnswerError, _answering)
+    app.add_exception_handler(DailyLimitError, _daily_limit)
     app.add_exception_handler(AnswerLimitError, _answer_limit)
     app.add_exception_handler(EmbeddingLimitError, _answer_limit)

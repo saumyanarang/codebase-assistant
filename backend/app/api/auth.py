@@ -1,6 +1,7 @@
 """Signing in with GitHub, and signing out."""
 
 import secrets
+from urllib.parse import urljoin
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -81,6 +82,12 @@ async def finish_login(
 
     tokens = await login.client.exchange_code(code, code_verifier)
     account = await login.client.get_user(tokens.access_token)
+    if not settings.may_sign_in(account.id):
+        # Nothing about this person is saved. The frontend's start page explains it.
+        start_page = urljoin(settings.login_redirect_url, "/?reason=not-invited")
+        response = RedirectResponse(start_page, status.HTTP_302_FOUND)
+        response.delete_cookie(LOGIN_COOKIE, path="/auth/github")
+        return response
     user = await save_login(session, login.cipher, account, tokens)
     session_token = await start_session(session, user)
     await session.commit()

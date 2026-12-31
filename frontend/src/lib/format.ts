@@ -23,5 +23,6 @@ export function shortDate(iso: string, now = new Date()): string {
 
 export function duration(seconds: number): string {
   const rounded = Math.max(0, Math.round(seconds));
+  if (rounded >= 3600) return `${Math.ceil(rounded / 3600)}h`;
   return rounded < 60 ? `${rounded}s` : `${Math.floor(rounded / 60)}m ${rounded % 60}s`;
 }

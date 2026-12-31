@@ -6,11 +6,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.api.dependencies import CurrentUser
+from app.api.dependencies import CurrentUser, SettingsDep
 from app.api.repositories import AccessibleRepository
 from app.core.database import SessionDep
 from app.models import Message, MessageRole
 from app.services import questions as service
+from app.services.limits import check_question_limit
 from app.services.questions import QuestionService
 
 router = APIRouter(prefix="/repositories/{repository_id}", tags=["questions"])
@@ -94,9 +95,11 @@ async def ask(
     repository: AccessibleRepository,
     user: CurrentUser,
     session: SessionDep,
+    settings: SettingsDep,
     questions: Annotated[QuestionService, Depends(get_question_service)],
 ) -> AnswerResponse:
     """Answer a question about the repository, with citations."""
+    await check_question_limit(session, user.id, settings.daily_question_limit)
     message = await questions.ask(
         session,
         user_id=user.id,
