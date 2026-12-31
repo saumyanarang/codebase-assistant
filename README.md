@@ -69,7 +69,7 @@ Set these for the backend, for Vercel's Production environment only:
 |---|---|
 | `APP_ENV` | `production` |
 | `ALLOWED_GITHUB_IDS` | your GitHub account number |
-| `DATABASE_URL` | as in `.env`, but `sslrootcert` must name a file on Vercel's Linux |
+| `DATABASE_URL` | as in `.env` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | as in `.env` |
 | `TOKEN_ENCRYPTION_KEY` | exactly as in `.env`, or saved GitHub tokens become unreadable |
 | `VOYAGE_API_KEY`, `GROQ_API_KEY` | as in `.env` |
@@ -79,6 +79,8 @@ Set these for the backend, for Vercel's Production environment only:
 In the GitHub App, add the new callback URL and keep the one for localhost. GitHub must
 return to the *frontend*, which passes the request on, so that the login cookies belong
 to the site the visitor sees.
+
+`backend/vercel.json` runs the backend in Singapore (`sin1`), next to the database.
 
 ## Development
 

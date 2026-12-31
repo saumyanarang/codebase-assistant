@@ -1,13 +1,17 @@
 """Tests for the engine, per-request sessions and the readiness endpoint."""
 
+from pathlib import Path
+
+import certifi
 import pytest
 from database_safety import require_separate_database
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.database import SessionDep, ping
+from app.core.database import SessionDep, _certificate_options, ping
 from app.main import create_app
 
 APP_URL = "postgresql+psycopg://user:hidden-password@db.example.com/app"
@@ -19,6 +23,32 @@ def test_ready_when_database_responds(database_settings: Settings) -> None:
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_connects_when_the_certificate_file_is_from_another_system(
+    database_settings: Settings, test_database_url: str
+) -> None:
+    url = make_url(test_database_url).update_query_dict(
+        {"sslmode": "verify-full", "sslrootcert": "/missing/cert.pem"}
+    )
+    secret = SecretStr(url.render_as_string(hide_password=False))
+    settings = database_settings.model_copy(update={"database_url": secret})
+
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/health/ready").status_code == 200
+
+
+def test_only_a_missing_certificate_file_is_replaced(tmp_path: Path) -> None:
+    existing = tmp_path / "cert.pem"
+    existing.touch()
+
+    def options(query: str) -> dict[str, str]:
+        return _certificate_options(make_url(f"{APP_URL}?sslmode=verify-full{query}"))
+
+    assert options("&sslrootcert=/missing.pem") == {"sslrootcert": certifi.where()}
+    assert options(f"&sslrootcert={existing}") == {}
+    assert options("&sslrootcert=system") == {}
+    assert options("") == {}
 
 
 def test_unreachable_database_gives_503_without_leaking_details(

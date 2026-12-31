@@ -1,10 +1,12 @@
 """Database engine and per-request sessions."""
 
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Annotated
 
+import certifi
 from fastapi import Depends, Request
-from sqlalchemy import text
+from sqlalchemy import URL, make_url, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -19,14 +21,31 @@ CONNECT_TIMEOUT_SECONDS = 10
 
 def create_engine(settings: Settings) -> AsyncEngine:
     """Create the engine and its connection pool. Does not connect yet."""
+    url = make_url(settings.database_url.get_secret_value())
     return create_async_engine(
-        settings.database_url.get_secret_value(),
+        url,
         # Neon closes idle connections, so test each one before reusing it.
         pool_pre_ping=True,
         # Keep query values, which may be private, out of errors and logs.
         hide_parameters=True,
-        connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+        connect_args={
+            "connect_timeout": CONNECT_TIMEOUT_SECONDS,
+            **_certificate_options(url),
+        },
     )
+
+
+def _certificate_options(url: URL) -> dict[str, str]:
+    """Find the list of trusted certificate authorities on this computer.
+
+    Its path differs between macOS and Linux, so the same DATABASE_URL would not work
+    on both. If the named file is missing, use the list that comes with certifi. How
+    strictly the server's certificate is checked (sslmode) does not change.
+    """
+    path = url.query.get("sslrootcert")
+    if not isinstance(path, str) or path == "system" or Path(path).is_file():
+        return {}
+    return {"sslrootcert": certifi.where()}
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
