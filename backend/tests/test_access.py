@@ -29,6 +29,7 @@ PUBLIC = {
     ("GET", "/auth/github/login"),
     ("GET", "/auth/github/callback"),
     ("POST", "/auth/logout"),
+    ("POST", "/demo/questions"),
 }
 
 

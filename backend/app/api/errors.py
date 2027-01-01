@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from app.services.answer_model import AnswerError, AnswerLimitError
+from app.services.demo import DemoUnavailableError
 from app.services.embeddings import EmbeddingError, EmbeddingLimitError
 from app.services.github import GitHubAuthError, GitHubError
 from app.services.limits import DailyLimitError
@@ -42,6 +43,13 @@ async def _not_indexed(request: Request, error: Exception) -> JSONResponse:
     return _answer(status.HTTP_409_CONFLICT, "Index the repository first")
 
 
+async def _demo_unavailable(request: Request, error: Exception) -> JSONResponse:
+    return _answer(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "Live questions are not available right now",
+    )
+
+
 async def _answering(request: Request, error: Exception) -> JSONResponse:
     logger.error("Answering failed: %s", error)
     return _answer(status.HTTP_502_BAD_GATEWAY, "Answering is not available right now")
@@ -60,10 +68,7 @@ async def _answer_limit(
 
 
 async def _daily_limit(request: Request, error: DailyLimitError) -> JSONResponse:
-    response = _answer(
-        status.HTTP_429_TOO_MANY_REQUESTS,
-        "You have reached the daily limit. Try again later.",
-    )
+    response = _answer(status.HTTP_429_TOO_MANY_REQUESTS, str(error))
     response.headers["Retry-After"] = str(error.retry_after)
     return response
 
@@ -75,6 +80,7 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RepositoryNotFoundError, _repository_not_found)
     app.add_exception_handler(ConversationNotFoundError, _conversation_not_found)
     app.add_exception_handler(NotIndexedError, _not_indexed)
+    app.add_exception_handler(DemoUnavailableError, _demo_unavailable)
     app.add_exception_handler(EmbeddingError, _answering)
     app.add_exception_handler(AnswerError, _answering)
     app.add_exception_handler(DailyLimitError, _daily_limit)

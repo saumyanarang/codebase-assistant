@@ -17,7 +17,11 @@ export function Question({ text }: { text: string }) {
   );
 }
 
-export function AssistantAnswer({ message }: { message: Message }) {
+export function AssistantAnswer({
+  message,
+}: {
+  message: Pick<Message, "content" | "citations">;
+}) {
   const [pointed, setPointed] = useState<number | null>(null);
   // Every real answer has a source, so having none means it was not answered.
   if (message.citations.length === 0) {

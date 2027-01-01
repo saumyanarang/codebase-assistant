@@ -7,7 +7,7 @@ if it uses other words. Keyword search finds exact names, which vectors can miss
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Chunk, File, RepoAccess, Repository
@@ -58,6 +58,32 @@ async def search(
         .join(RepoAccess, RepoAccess.repository_id == File.repository_id)
         .where(File.repository_id == repository_id, RepoAccess.user_id == user_id)
     )
+    return await _search(session, allowed, question, vector)
+
+
+async def search_public(
+    session: AsyncSession, *, repository_id: int, question: str, vector: list[float]
+) -> list[RetrievedChunk]:
+    """Do the same for a visitor who has not signed in.
+
+    The query itself finds nothing if the repository is private.
+    """
+    allowed = (
+        select(Chunk.id)
+        .join(File, File.id == Chunk.file_id)
+        .join(Repository, Repository.id == File.repository_id)
+        .where(Repository.id == repository_id, Repository.is_private.is_(False))
+    )
+    return await _search(session, allowed, question, vector)
+
+
+async def _search(
+    session: AsyncSession,
+    allowed: Select[tuple[int]],
+    question: str,
+    vector: list[float],
+) -> list[RetrievedChunk]:
+    """Search only the allowed chunks."""
     distance = Chunk.embedding.cosine_distance(vector)
     by_meaning = (
         allowed.add_columns(

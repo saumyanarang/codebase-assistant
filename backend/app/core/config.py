@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     daily_question_limit: int = Field(default=50, ge=0)
     daily_index_limit: int = Field(default=10, ge=0)
 
+    # The repository that visitors may ask about without signing in, as GitHub's number
+    # for it. Without one, or if it is private, visitors cannot ask anything.
+    demo_repository_id: int | None = Field(default=None, gt=0)
+    # What visitors may ask in 24 hours: all of them together, and each of them. Groq's
+    # free plan allows about 25 long questions a day, so this leaves some for users.
+    demo_daily_limit: int = Field(default=15, ge=0)
+    demo_visitor_limit: int = Field(default=5, ge=0)
+
     @field_validator("allowed_github_ids", mode="before")
     @classmethod
     def split_ids(cls, value: object) -> object:

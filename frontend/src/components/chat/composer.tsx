@@ -11,15 +11,17 @@ export function Composer({
   onSend,
   busy,
   placeholder,
+  maxLength = MAX_QUESTION_LENGTH,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSend: () => void;
   busy: boolean;
   placeholder: string;
+  maxLength?: number;
 }) {
   const canSend = !busy && value.trim() !== "";
-  const left = MAX_QUESTION_LENGTH - value.length;
+  const left = maxLength - value.length;
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -45,7 +47,7 @@ export function Composer({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
-          maxLength={MAX_QUESTION_LENGTH}
+          maxLength={maxLength}
           placeholder={placeholder}
           rows={1}
           className="field-sizing-content max-h-48 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 leading-6 outline-none placeholder:text-muted"

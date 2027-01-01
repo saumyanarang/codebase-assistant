@@ -78,7 +78,8 @@ export function Landing({
             </div>
             {!hasSession && (
               <p className="mt-4 text-sm text-soft">
-                The demo needs no account. Signing in is by invitation.
+                Ask the demo about this project’s own code, no account needed. Signing in is by
+                invitation.
               </p>
             )}
             <p className="mt-5 max-w-[52ch] text-sm leading-relaxed text-muted">

@@ -15,10 +15,15 @@ PERIOD = timedelta(days=1)
 
 
 class DailyLimitError(Exception):
-    """The user has done this as often as allowed for now."""
+    """This was done as often as allowed for now."""
 
-    def __init__(self, retry_after: int) -> None:
-        super().__init__("The daily limit is reached")
+    def __init__(
+        self,
+        retry_after: int,
+        message: str = "You have reached the daily limit. Try again later.",
+    ) -> None:
+        # Shown to the user.
+        super().__init__(message)
         self.retry_after = retry_after
 
 
@@ -53,8 +58,11 @@ async def _check(
     session: AsyncSession, usage: Select[tuple[int, datetime | None]], limit: int
 ) -> None:
     used, oldest = (await session.execute(usage)).one()
-    if used < limit:
-        return
-    # One more is allowed once the oldest no longer counts.
+    if used >= limit:
+        raise DailyLimitError(seconds_until_allowed(oldest))
+
+
+def seconds_until_allowed(oldest: datetime | None) -> int:
+    """Return how long to wait until the oldest use no longer counts."""
     wait = PERIOD if oldest is None else oldest + PERIOD - datetime.now(UTC)
-    raise DailyLimitError(max(1, math.ceil(wait.total_seconds())))
+    return max(1, math.ceil(wait.total_seconds()))

@@ -7,7 +7,7 @@ import httpx2 as httpx
 from fastapi import FastAPI
 from groq import AsyncGroq
 
-from app.api import auth, health, indexing, questions, repositories
+from app.api import auth, demo, health, indexing, questions, repositories
 from app.api.dependencies import GitHubLogin
 from app.api.errors import add_error_handlers
 from app.core.caching import NeverCache
@@ -117,4 +117,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(repositories.router)
     app.include_router(indexing.router)
     app.include_router(questions.router)
+    app.include_router(demo.router)
     return app

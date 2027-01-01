@@ -57,6 +57,9 @@ export type Message = {
 
 export type Answer = Message & { answered: boolean };
 
+/** An answer for a visitor, which is not saved. */
+export type DemoAnswer = Pick<Message, "content" | "citations">;
+
 export type Conversation = {
   id: number;
   title: string;
@@ -68,6 +71,9 @@ export type ConversationDetails = Conversation & { messages: Message[] };
 
 /** The longest question the backend accepts. */
 export const MAX_QUESTION_LENGTH = 2000;
+
+/** The longest question a visitor of the demo may ask. */
+export const MAX_DEMO_QUESTION_LENGTH = 500;
 
 /** Going here starts the GitHub login. It must be a page load, not a fetch. */
 export const LOGIN_URL = "/api/auth/github/login";
@@ -126,6 +132,10 @@ async function toError(response: Response): Promise<ApiError> {
 export const api = {
   me: () => request<User>("/auth/me"),
   logOut: () => request<void>("/auth/logout", "POST"),
+
+  /** Works without signing in, for the demo repository only. */
+  askDemo: (question: string) =>
+    request<DemoAnswer>("/demo/questions", "POST", { question }),
 
   availableRepositories: () => request<AvailableRepository[]>("/github/repositories"),
   repositories: () => request<Repository[]>("/repositories"),

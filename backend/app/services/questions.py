@@ -18,7 +18,7 @@ from app.services.answer_model import (
 )
 from app.services.embeddings import Embedder
 from app.services.repositories import RepositoryNotFoundError
-from app.services.retrieval import RetrievedChunk, search
+from app.services.retrieval import RetrievedChunk, search, search_public
 
 # Earlier messages share the model's small limit with the code, so keep them short.
 HISTORY_MESSAGES = 4
@@ -90,15 +90,32 @@ class QuestionService:
             vector=vector,
         )
         await session.commit()
-
-        sources = fit_sources(question, sources, history)
-        checked = None
-        if sources:
-            answer = await self._model.answer(question, sources, history)
-            checked = check_answer(answer, sources)
+        checked = await self._write(question, sources, history)
         return await _save(
             session, user_id, repository_id, conversation_id, question, checked
         )
+
+    async def answer_visitor(
+        self, session: AsyncSession, *, repository_id: int, question: str
+    ) -> CheckedAnswer | None:
+        """Answer a question about a public repository without saving anything."""
+        await session.commit()
+        vector = await self._embedder.embed_query(question)
+        sources = await search_public(
+            session, repository_id=repository_id, question=question, vector=vector
+        )
+        await session.commit()
+        return await self._write(question, sources, [])
+
+    async def _write(
+        self, question: str, sources: Sequence[RetrievedChunk], history: list[Turn]
+    ) -> CheckedAnswer | None:
+        """Let the model answer from the sources, and keep what is supported."""
+        sources = fit_sources(question, sources, history)
+        if not sources:
+            return None
+        answer = await self._model.answer(question, sources, history)
+        return check_answer(answer, sources)
 
 
 def check_answer(

@@ -7,6 +7,7 @@ database, and a model only appears in the metadata once it has been imported.
 from app.models.base import Base
 from app.models.chunk import Chunk, ChunkKind
 from app.models.conversation import Conversation
+from app.models.demo_question import DemoQuestion
 from app.models.file import File
 from app.models.github_token import GitHubToken
 from app.models.index_job import IndexJob, JobStatus
@@ -21,6 +22,7 @@ __all__ = [
     "Chunk",
     "ChunkKind",
     "Conversation",
+    "DemoQuestion",
     "File",
     "GitHubToken",
     "IndexJob",

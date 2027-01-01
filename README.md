@@ -10,7 +10,8 @@ for now.
 ## Status
 
 Sign in with GitHub, connect and index repositories, and ask questions about the code
-in the browser. A read-only demo at `/demo` shows saved answers without signing in.
+in the browser. The demo at `/demo` needs no account: it shows saved answers, and visitors
+can ask a few live questions about this repository.
 It is [deployed](#deployment) on Vercel; indexing runs on your own machine.
 
 - [x] FastAPI backend, PostgreSQL, SQLAlchemy and Alembic
@@ -79,6 +80,7 @@ Set these for the backend, for Vercel's Production environment only:
 | `VOYAGE_API_KEY`, `GROQ_API_KEY` | as in `.env` |
 | `GITHUB_CALLBACK_URL` | `https://FRONTEND/auth/github/callback` |
 | `LOGIN_REDIRECT_URL` | `https://FRONTEND/app` |
+| `DEMO_REPOSITORY_ID` | GitHub's number for the public repository visitors may ask about |
 
 In the GitHub App, add the new callback URL and keep the one for localhost. GitHub must
 return to the *frontend*, which passes the request on, so that the login cookies belong
@@ -177,7 +179,13 @@ To try the API by itself, sign in through the frontend, then open
 
 The server checks every request itself; the frontend only decides what to show.
 
-- **Visitors** can only see the demo. It is part of the frontend and never calls the API.
+- **Visitors** can read the demo's saved answers and ask about one repository,
+  `DEMO_REPOSITORY_ID`. It must be public and indexed: the search itself finds nothing in
+  a private one. Questions and answers are not saved. Every other endpoint answers 401.
+- **Visitors' limits** are 5 questions a day each (`DEMO_VISITOR_LIMIT`) and 15 together
+  (`DEMO_DAILY_LIMIT`), because Groq's free plan only allows about 25 long ones. Failed
+  attempts count too. To count them, a keyed hash of the visitor's address is kept until
+  the first question asked after 24 hours have passed.
 - **Invited accounts** (`ALLOWED_GITHUB_IDS`) can sign in, and see only their own
   conversations and the repositories GitHub lets them see. This is checked on every
   request. Production refuses to start without this list.
@@ -186,7 +194,7 @@ The server checks every request itself; the frontend only decides what to show.
   conversations do not count.
 - **No response may be cached**, by browsers or by a hosting service.
 
-The demo's answers in `frontend/src/components/demo/conversations.json` were written by
+The demo's saved answers in `frontend/src/components/demo/conversations.json` were written by
 the real search, model and citation check, then checked against the code they cite.
 
 ### Database migrations
