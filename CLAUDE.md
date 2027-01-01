@@ -202,7 +202,8 @@ After implementation:
 6. Answers with verifiable file and line citations.
 7. Retrieval evaluation.
 
-Initially support Python repositories only.
+Initially support Python repositories only. Their documentation, main configuration
+files and JavaScript/TypeScript are indexed too, without a parser for those languages.
 
 ### Future Features
 

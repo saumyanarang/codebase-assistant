@@ -18,7 +18,14 @@ from app.services.answer_model import (
 )
 from app.services.embeddings import Embedder
 from app.services.repositories import RepositoryNotFoundError
-from app.services.retrieval import RetrievedChunk, search, search_public
+from app.services.retrieval import (
+    RetrievedChunk,
+    is_overview_question,
+    overview,
+    overview_public,
+    search,
+    search_public,
+)
 
 # Earlier messages share the model's small limit with the code, so keep them short.
 HISTORY_MESSAGES = 4
@@ -73,22 +80,22 @@ class QuestionService:
             await get_conversation(session, user_id, repository_id, conversation_id)
             history = await _recent_turns(session, conversation_id)
 
-        # A follow-up such as "where is it called?" only makes sense together with
-        # the question before it, so search for both.
-        earlier = [t.content for t in history if t.role == MessageRole.USER][-1:]
-        search_text = "\n".join([*earlier, question])
-
         # Finish the transaction, so that no database connection is kept waiting
         # during the slow requests to other services.
         await session.commit()
-        vector = await self._embedder.embed_query(search_text)
-        sources = await search(
-            session,
-            user_id=user_id,
-            repository_id=repository_id,
-            question=search_text,
-            vector=vector,
-        )
+        if is_overview_question(question):
+            sources = await overview(
+                session, user_id=user_id, repository_id=repository_id
+            )
+        else:
+            search_text = _search_text(question, history)
+            sources = await search(
+                session,
+                user_id=user_id,
+                repository_id=repository_id,
+                question=search_text,
+                vector=await self._embedder.embed_query(search_text),
+            )
         await session.commit()
         checked = await self._write(question, sources, history)
         return await _save(
@@ -96,16 +103,32 @@ class QuestionService:
         )
 
     async def answer_visitor(
-        self, session: AsyncSession, *, repository_id: int, question: str
+        self,
+        session: AsyncSession,
+        *,
+        repository_id: int,
+        question: str,
+        history: Sequence[Turn] = (),
     ) -> CheckedAnswer | None:
-        """Answer a question about a public repository without saving anything."""
+        """Answer a question about a public repository without saving anything.
+
+        The history comes from the visitor's browser, so it may be made up. It is only
+        context for the model: citations are still checked against the code.
+        """
         await session.commit()
-        vector = await self._embedder.embed_query(question)
-        sources = await search_public(
-            session, repository_id=repository_id, question=question, vector=vector
-        )
+        turns = _shorten_turns(history)
+        if is_overview_question(question):
+            sources = await overview_public(session, repository_id=repository_id)
+        else:
+            search_text = _search_text(question, turns)
+            sources = await search_public(
+                session,
+                repository_id=repository_id,
+                question=search_text,
+                vector=await self._embedder.embed_query(search_text),
+            )
         await session.commit()
-        return await self._write(question, sources, [])
+        return await self._write(question, sources, turns)
 
     async def _write(
         self, question: str, sources: Sequence[RetrievedChunk], history: list[Turn]
@@ -239,10 +262,26 @@ async def _recent_turns(session: AsyncSession, conversation_id: int) -> list[Tur
         .order_by(Message.id.desc())
         .limit(HISTORY_MESSAGES)
     )
+    return _shorten_turns(
+        [Turn(row.role.value, row.content) for row in reversed(rows.all())]
+    )
+
+
+def _shorten_turns(turns: Sequence[Turn]) -> list[Turn]:
     return [
-        Turn(row.role.value, _shorten(row.content, HISTORY_MESSAGE_CHARACTERS))
-        for row in reversed(rows.all())
+        Turn(turn.role, _shorten(turn.content, HISTORY_MESSAGE_CHARACTERS))
+        for turn in turns[-HISTORY_MESSAGES:]
     ]
+
+
+def _search_text(question: str, history: Sequence[Turn]) -> str:
+    """Put the earlier questions in front of this one.
+
+    A follow-up such as "what if it fails?" may only make sense together with the
+    first question, not just with the one before it.
+    """
+    earlier = [turn.content for turn in history if turn.role == MessageRole.USER]
+    return "\n".join([*earlier, question])
 
 
 def _shorten(text: str, length: int) -> str:

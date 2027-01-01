@@ -11,7 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Chunk, File, RepoAccess, Repository, User
 from app.services.chunking import chunk_python
-from app.services.retrieval import RetrievedChunk, keywords, search
+from app.services.retrieval import (
+    RetrievedChunk,
+    is_overview_question,
+    keywords,
+    search,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -184,3 +189,26 @@ def test_keywords_are_split_like_code() -> None:
         "os",
         "path",
     ]
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Explain this codebase", True),
+        ("Describe its architecture", True),
+        ("Give me an overview of the architecture", True),
+        ("What are the main components?", True),
+        ("How does the application work?", True),
+        ("What does this project do, and where does it start?", True),
+        # About one part, or about nothing in particular.
+        ("Explain the architecture of the job queue", False),
+        ("What does main do?", False),
+        ("How does it work?", False),
+        ("How does the application check passwords?", False),
+        ("What is the weather?", False),
+    ],
+)
+async def test_questions_about_the_whole_repository_are_recognised(
+    question: str, expected: bool
+) -> None:
+    assert is_overview_question(question) is expected

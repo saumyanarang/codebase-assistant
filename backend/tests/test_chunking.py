@@ -9,6 +9,7 @@ from app.services.chunking import (
     MAX_CHUNK_CHARACTERS,
     MAX_CHUNK_LINES,
     CodeChunk,
+    chunk_file,
     chunk_python,
 )
 
@@ -116,3 +117,21 @@ def test_our_own_code_is_chunked_correctly() -> None:
 
 def test_chunk_kinds_match_the_database() -> None:
     assert {c.kind for c in chunk_python(SOURCE)} == set(ChunkKind)
+
+
+def test_documents_are_split_at_headings_but_not_inside_examples() -> None:
+    source = "Intro\n\n# Setup ##\n```sh\n# a comment\nrun\n```\n## Use\nAsk.\n"
+    chunks = chunk_file("docs/README.md", source)
+    check_invariants(source, chunks)
+    assert [(c.symbol, c.start_line, c.end_line) for c in chunks] == [
+        (None, 1, 1),
+        ("Setup", 3, 7),
+        ("Use", 8, 9),
+    ]
+
+
+def test_other_languages_are_only_cut_to_size() -> None:
+    source = "\n".join(f"const x{n} = {n};" for n in range(300))
+    chunks = chunk_file("src/app.ts", source)
+    check_invariants(source, chunks)
+    assert len(chunks) == 3

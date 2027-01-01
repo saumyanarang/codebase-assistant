@@ -60,6 +60,9 @@ export type Answer = Message & { answered: boolean };
 /** An answer for a visitor, which is not saved. */
 export type DemoAnswer = Pick<Message, "content" | "citations">;
 
+/** An earlier message of a visitor's conversation. */
+export type DemoTurn = Pick<Message, "role" | "content">;
+
 export type Conversation = {
   id: number;
   title: string;
@@ -134,8 +137,8 @@ export const api = {
   logOut: () => request<void>("/auth/logout", "POST"),
 
   /** Works without signing in, for the demo repository only. */
-  askDemo: (question: string) =>
-    request<DemoAnswer>("/demo/questions", "POST", { question }),
+  askDemo: (question: string, history: DemoTurn[]) =>
+    request<DemoAnswer>("/demo/questions", "POST", { question, history }),
 
   availableRepositories: () => request<AvailableRepository[]>("/github/repositories"),
   repositories: () => request<Repository[]>("/repositories"),

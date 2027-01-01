@@ -14,7 +14,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { RepositoryStatus } from "@/components/workspace/repository-status";
 import { MAX_DEMO_QUESTION_LENGTH } from "@/lib/api";
-import { useDemoAsk } from "@/hooks/use-demo-ask";
+import { useDemoChat } from "@/hooks/use-demo-chat";
 import { demo } from "./demo-data";
 
 /**
@@ -26,11 +26,15 @@ export function Demo() {
   const [menuOpen, setMenuOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState("");
-  const { asked, busy, ask, dismiss } = useDemoAsk();
+  const { questions, busy, ask, dismiss, startAgain } = useDemoChat();
+  const newest = useRef<HTMLDivElement>(null);
+  const last = questions.at(-1);
 
+  // Bring the newest question to the top, so its answer can be read from there.
   useEffect(() => {
-    scroller.current?.scrollTo({ top: 0 });
-  }, [selected, asked?.attempt]);
+    if (selected === "live") newest.current?.scrollIntoView({ block: "start" });
+    else scroller.current?.scrollTo({ top: 0 });
+  }, [selected, last]);
 
   function open(view: number | "live") {
     setSelected(view);
@@ -47,14 +51,14 @@ export function Demo() {
       title={demo.repository}
       menuOpen={menuOpen}
       onMenuChange={setMenuOpen}
-      sidebar={<DemoSidebar selected={selected} asked={asked?.question} onOpen={open} />}
+      sidebar={<DemoSidebar selected={selected} chat={questions[0]?.question} onOpen={open} />}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2 text-sm text-soft md:px-5">
         <p>
           {selected === "live" ? (
             <>
-              <strong className="font-semibold text-accent">Live question.</strong>{" "}
-              Answered from this project’s current index, and not saved.
+              <strong className="font-semibold text-accent">Live chat.</strong> Answered
+              from this project’s current index. Only this page remembers it.
             </>
           ) : (
             <>
@@ -63,41 +67,58 @@ export function Demo() {
             </>
           )}
         </p>
-        <a
-          href={demo.commitUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-accent md:ml-auto"
-        >
-          <GitCommitHorizontal className="size-4" aria-hidden="true" />
-          Code at <span className="font-mono text-xs">{demo.commit.slice(0, 7)}</span>
-        </a>
+        {selected === "live" && !busy && (
+          <button
+            type="button"
+            onClick={() => {
+              startAgain();
+              open(0);
+            }}
+            className="font-semibold text-soft underline underline-offset-4 transition-colors hover:text-accent"
+          >
+            End chat
+          </button>
+        )}
+        {selected !== "live" && (
+          <a
+            href={demo.commitUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-accent md:ml-auto"
+          >
+            <GitCommitHorizontal className="size-4" aria-hidden="true" />
+            Code at <span className="font-mono text-xs">{demo.commit.slice(0, 7)}</span>
+          </a>
+        )}
       </div>
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-7 px-4 py-6 sm:px-6">
           {selected === "live" ? (
-            asked && (
-              <>
-                <Question text={asked.question} />
-                {asked.answer ? (
-                  <AssistantAnswer key={asked.attempt} message={asked.answer} />
-                ) : asked.error ? (
+            questions.map((item) => (
+              <div
+                key={item.id}
+                ref={item === last ? newest : undefined}
+                className="flex scroll-mt-6 flex-col gap-7"
+              >
+                <Question text={item.question} />
+                {item.answer ? (
+                  <AssistantAnswer message={item.answer} />
+                ) : item.error ? (
                   <AnswerFailed
-                    key={asked.attempt}
-                    error={asked.error}
-                    onRetry={() => send(asked.question)}
+                    error={item.error}
+                    onRetry={() => send(item.question)}
                     onDismiss={() => {
-                      setDraft(asked.question);
+                      setDraft(item.question);
                       dismiss();
-                      open(0);
+                      if (questions.length === 1) open(0);
                     }}
                   />
                 ) : (
-                  <AnswerProgress key={asked.attempt} />
+                  <AnswerProgress />
                 )}
-              </>
-            )
+              </div>
+            ))
           ) : (
             <SavedConversation index={selected} onOpen={open} />
           )}
@@ -113,7 +134,9 @@ export function Demo() {
             setDraft("");
           }}
           busy={busy}
-          placeholder="Ask your own question about this code"
+          placeholder={
+            last ? "Ask a follow-up in your chat" : "Ask your own question about this code"
+          }
           maxLength={MAX_DEMO_QUESTION_LENGTH}
         />
         <p className="mt-2 text-center text-xs text-muted">
@@ -177,12 +200,12 @@ function SavedConversation({
 
 function DemoSidebar({
   selected,
-  asked,
+  chat,
   onOpen,
 }: {
   selected: number | "live";
-  /** The visitor's own question, if there is one. */
-  asked: string | undefined;
+  /** The first question of the visitor's own chat, if there is one. */
+  chat: string | undefined;
   onOpen: (view: number | "live") => void;
 }) {
   return (
@@ -208,11 +231,11 @@ function DemoSidebar({
         <span className="sr-only">Open on GitHub</span>
       </a>
       <nav aria-label="Example conversations" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        {asked && (
+        {chat && (
           <>
-            <h2 className="px-2 py-2 text-xs font-semibold text-muted">Your question</h2>
+            <h2 className="px-2 py-2 text-xs font-semibold text-muted">Your chat</h2>
             <SidebarItem
-              title={asked}
+              title={chat}
               current={selected === "live"}
               onClick={() => onOpen("live")}
             />

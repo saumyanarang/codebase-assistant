@@ -20,9 +20,9 @@ from app.services.archive import (
     MAX_ARCHIVE_BYTES,
     ArchiveError,
     SourceFile,
-    read_python_files,
+    read_source_files,
 )
-from app.services.chunking import CodeChunk, chunk_python
+from app.services.chunking import CodeChunk, chunk_file
 from app.services.embeddings import (
     EMBEDDING_MODEL,
     Embedder,
@@ -262,7 +262,7 @@ def _explain(error: Exception) -> tuple[str, bool]:
 
 
 def _prepare_files(archive: Path) -> list[PreparedFile]:
-    return [_prepare(file) for file in read_python_files(archive)]
+    return [_prepare(file) for file in read_source_files(archive)]
 
 
 def _prepare(file: SourceFile) -> PreparedFile:
@@ -273,7 +273,7 @@ def _prepare(file: SourceFile) -> PreparedFile:
         content_hash=hashlib.sha256(fingerprint.encode()).hexdigest(),
         # A final newline ends the last line. It does not start another one.
         line_count=len(file.text.removesuffix("\n").split("\n")),
-        chunks=chunk_python(file.text),
+        chunks=chunk_file(file.path, file.text),
     )
 
 

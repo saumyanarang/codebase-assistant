@@ -41,12 +41,13 @@ SEARCH_VECTOR_SQL = (
 
 
 class ChunkKind(StrEnum):
-    """What a chunk of Python code contains."""
+    """What a chunk contains."""
 
     FUNCTION = "function"
     METHOD = "method"
     CLASS = "class"
-    # Code outside any function or class, such as imports and constants.
+    # Anything else: imports and constants, documents, configuration, and code in
+    # languages that are not split into functions.
     MODULE = "module"
 
 
@@ -67,7 +68,7 @@ class Chunk(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
     file_id: Mapped[int] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"))
     kind: Mapped[ChunkKind] = mapped_column(text_enum(ChunkKind, "kind"))
-    # For example "Session.close". Empty for code outside functions and classes.
+    # For example "Session.close", or the heading in a document. Can be empty.
     symbol: Mapped[str | None]
     # Counted from 1, and both included, as editors and GitHub show them.
     start_line: Mapped[int]

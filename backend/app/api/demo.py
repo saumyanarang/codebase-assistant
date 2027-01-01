@@ -1,23 +1,35 @@
 """Questions from visitors who have not signed in."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.api.dependencies import SettingsDep
 from app.api.questions import CitationResponse, get_question_service
 from app.core.config import Settings
 from app.core.database import SessionDep
+from app.services.answer_model import Turn
 from app.services.demo import (
     DemoUnavailableError,
     find_demo_repository,
     hash_visitor,
     use_question,
 )
-from app.services.questions import NOT_FOUND_ANSWER, QuestionService
+from app.services.questions import (
+    HISTORY_MESSAGES,
+    NOT_FOUND_ANSWER,
+    QuestionService,
+)
 
 router = APIRouter(prefix="/demo", tags=["demo"])
+
+
+class DemoTurn(BaseModel):
+    """An earlier message, which only the visitor's browser remembers."""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=20_000)
 
 
 class DemoQuestionRequest(BaseModel):
@@ -26,6 +38,8 @@ class DemoQuestionRequest(BaseModel):
     question: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
     ]
+    # The end of the conversation so far, oldest first.
+    history: list[DemoTurn] = Field(default=[], max_length=HISTORY_MESSAGES)
 
 
 class DemoAnswerResponse(BaseModel):
@@ -66,7 +80,10 @@ async def ask(
         total_limit=settings.demo_daily_limit,
     )
     checked = await questions.answer_visitor(
-        session, repository_id=repository.id, question=body.question
+        session,
+        repository_id=repository.id,
+        question=body.question,
+        history=[Turn(turn.role, turn.content) for turn in body.history],
     )
     if checked is None:
         return DemoAnswerResponse(content=NOT_FOUND_ANSWER, citations=[])

@@ -20,7 +20,29 @@ SKIPPED_DIRECTORIES = {
     "vendor",
     "venv",
 }
-GENERATED_SUFFIXES = ("_pb2.py", "_pb2_grpc.py")
+GENERATED_SUFFIXES = ("_pb2.py", "_pb2_grpc.py", ".min.js")
+CODE_SUFFIXES = (".py", ".js", ".jsx", ".mjs", ".ts", ".tsx")
+DOCUMENT_SUFFIXES = (".md", ".rst")
+# Long documents that say little about how the code works.
+SKIPPED_DOCUMENTS = {"changelog", "code_of_conduct", "history", "license"}
+# Chosen by name, because most other configuration is data, lock files or private.
+# Files called .env, even examples, are never read.
+CONFIGURATION_FILES = {
+    "alembic.ini",
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yaml",
+    "docker-compose.yml",
+    "dockerfile",
+    "makefile",
+    "package.json",
+    "procfile",
+    "pyproject.toml",
+    "requirements.txt",
+    "setup.cfg",
+    "tsconfig.json",
+    "vercel.json",
+}
 GENERATED_MARKER = re.compile(
     r"@generated|(auto-?|automatically )?generated.*do not edit"
     r"|do not edit.*generated",
@@ -61,12 +83,33 @@ _ASSIGNED_SECRET = re.compile(
     """,
     re.VERBOSE | re.IGNORECASE,
 )
+# The same without quotes, as in YAML, .ini files and commands in a README.
+_UNQUOTED_SECRET = re.compile(
+    r"""
+    ((?:password|passwd|secret|token|api_?key|access_?key|private_?key)
+     [ \t]*[=:][ \t]*)
+    (?=[^\s]*[0-9])(?=[^\s]*[A-Za-z])
+    ([^"'\s{}$<>()]{8,})
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
+
+
+def is_document(path: str) -> bool:
+    """Return whether a path is written for people, such as a README."""
+    return path.lower().endswith(DOCUMENT_SUFFIXES)
 
 
 def is_relevant_path(path: str) -> bool:
-    """Return whether a path is Python code written for this project."""
-    parts = PurePosixPath(path).parts
-    if not path.endswith(".py") or path.endswith(GENERATED_SUFFIXES):
+    """Return whether a path is code, documentation or important configuration."""
+    file = PurePosixPath(path)
+    parts, name = file.parts, file.name.lower()
+    if is_document(path):
+        if file.stem.lower() in SKIPPED_DOCUMENTS:
+            return False
+    elif name.endswith(GENERATED_SUFFIXES) or not (
+        name.endswith(CODE_SUFFIXES) or name in CONFIGURATION_FILES
+    ):
         return False
     return not any(
         part.lower() in SKIPPED_DIRECTORIES or part.startswith(".")
@@ -74,7 +117,7 @@ def is_relevant_path(path: str) -> bool:
     )
 
 
-def read_source(data: bytes) -> str | None:
+def read_source(data: bytes, path: str) -> str | None:
     """Return a file's text, or None if it is not suitable for indexing."""
     if len(data) > MAX_FILE_BYTES or b"\0" in data:
         return None
@@ -87,7 +130,11 @@ def read_source(data: bytes) -> str | None:
     header = "\n".join(text.split("\n", 10)[:10])
     if not text.strip() or GENERATED_MARKER.search(header):
         return None
-    return redact_secrets(text)
+    text = redact_secrets(text)
+    if not path.lower().endswith(CODE_SUFFIXES):
+        # In code this would also hit ordinary expressions.
+        text = _UNQUOTED_SECRET.sub(rf"\1{REDACTED}", text)
+    return text
 
 
 def redact_secrets(text: str) -> str:

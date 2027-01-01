@@ -21,13 +21,13 @@ class ArchiveError(Exception):
 
 @dataclass(frozen=True)
 class SourceFile:
-    """A Python file from a repository."""
+    """A text file from a repository."""
 
     path: str
     text: str
 
 
-def read_python_files(archive: Path) -> list[SourceFile]:
+def read_source_files(archive: Path) -> list[SourceFile]:
     """Return the files worth indexing, sorted by path."""
     files: list[SourceFile] = []
     unpacked_bytes = 0
@@ -49,13 +49,13 @@ def read_python_files(archive: Path) -> list[SourceFile]:
                 ):
                     continue
                 content = tar.extractfile(member)
-                text = read_source(content.read()) if content else None
+                text = read_source(content.read(), path) if content else None
                 if text is None:
                     continue
                 files.append(SourceFile(path, text))
                 if len(files) > MAX_FILES:
                     raise ArchiveError(
-                        f"The repository has more than {MAX_FILES} Python files."
+                        f"The repository has more than {MAX_FILES} files to index."
                     )
     except (tarfile.TarError, EOFError, OSError) as error:
         raise ArchiveError("GitHub sent a damaged archive.") from error

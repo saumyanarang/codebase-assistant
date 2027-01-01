@@ -1,5 +1,6 @@
-"""Splits Python code into functions, methods, classes and module-level code."""
+"""Splits files into pieces: Python by definition, documents by heading."""
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -7,11 +8,14 @@ import tree_sitter_python
 from tree_sitter import Language, Node, Parser
 
 from app.models import ChunkKind
+from app.services.source_filter import is_document
 
 MAX_CHUNK_LINES = 120
 MAX_CHUNK_CHARACTERS = 6_000
 
 _LANGUAGE = Language(tree_sitter_python.language())
+_HEADING = re.compile(r" {0,3}#{1,6}\s+(.+?)[\s#]*$")
+_FENCE = re.compile(r"\s*(```|~~~)")
 
 
 @dataclass(frozen=True)
@@ -31,6 +35,35 @@ class _Owner:
 
     kind: ChunkKind
     symbol: str | None
+
+
+def chunk_file(path: str, source: str) -> list[CodeChunk]:
+    """Split a file in the way that suits its type."""
+    if path.endswith(".py"):
+        return chunk_python(source)
+    if is_document(path):
+        return _chunk_document(source)
+    # Other languages have no parser here, so they are only cut to size.
+    lines = source.split("\n")
+    return list(_chunks(lines, [_Owner(ChunkKind.MODULE, None)] * len(lines)))
+
+
+def _chunk_document(source: str) -> list[CodeChunk]:
+    """Make every section of a Markdown document a chunk, named after its heading."""
+    lines = source.split("\n")
+    owners: list[_Owner] = []
+    owner, fence = _Owner(ChunkKind.MODULE, None), None
+    for line in lines:
+        if mark := _FENCE.match(line):
+            # A "#" between these marks is a comment in an example.
+            if fence is None:
+                fence = mark[1]
+            elif fence == mark[1]:
+                fence = None
+        elif fence is None and (heading := _HEADING.match(line)):
+            owner = _Owner(ChunkKind.MODULE, heading[1])
+        owners.append(owner)
+    return list(_chunks(lines, owners))
 
 
 def chunk_python(source: str) -> list[CodeChunk]:

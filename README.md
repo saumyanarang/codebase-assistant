@@ -1,8 +1,8 @@
 # Codebase Assistant
 
 Connect a GitHub repository, ask questions about its code in natural language,
-and get answers with exact file and line citations. Python repositories only
-for now.
+and get answers with exact file and line citations. Made for Python repositories;
+their documentation, main configuration files and JavaScript or TypeScript are read too.
 
 **Live:** <https://saumya-codebase-assistant.vercel.app> ·
 [Try the demo](https://saumya-codebase-assistant.vercel.app/demo), no account needed.
@@ -144,6 +144,16 @@ uv run python -m app.worker          # keep waiting for jobs
 uv run python -m app.worker --once   # stop when there are none left
 ```
 
+These files are indexed; everything else is left out:
+
+- Python, split into functions, methods and classes.
+- `.md` and `.rst` documents, split at their headings (`.rst` only by size).
+- JavaScript and TypeScript, and configuration chosen by name, such as `pyproject.toml`,
+  `package.json`, `Dockerfile` and `docker-compose.yml`. These are only split by size.
+
+Files named `.env`, including examples, are never read. Values that look like secrets are
+removed from every file before it is stored or sent anywhere.
+
 The worker needs the GitHub settings and `VOYAGE_API_KEY`. While it waits, it asks
 the database for jobs every 5 seconds, which stops Neon from going to sleep, so
 prefer `--once` during development. `GET /repositories/{id}/index` shows progress.
@@ -158,7 +168,11 @@ changed.
 `POST /repositories/{id}/questions` answers a question about an indexed repository.
 It needs `VOYAGE_API_KEY` and `GROQ_API_KEY`. `GROQ_MODEL` selects the model.
 
-1. Search by meaning (vectors) and by name (keywords), and combine the rankings.
+1. Search by meaning (vectors) and by name (keywords), and combine the rankings. A
+   follow-up is searched together with the two questions before it.
+   A question about the whole repository, such as "Explain this codebase", has no single
+   matching piece of code. It gets the README, the entry points and the beginning of files
+   from every folder instead, as much as fits.
 2. A model on Groq answers from the code that was found, citing lines for each paragraph.
 3. Each citation is checked against that code. Paragraphs without a valid citation
    are removed. If nothing is left, the reply says there was not enough evidence.
@@ -181,7 +195,8 @@ The server checks every request itself; the frontend only decides what to show.
 
 - **Visitors** can read the demo's saved answers and ask about one repository,
   `DEMO_REPOSITORY_ID`. It must be public and indexed: the search itself finds nothing in
-  a private one. Questions and answers are not saved. Every other endpoint answers 401.
+  a private one. Questions and answers are not saved: the page itself remembers the chat
+  and sends the last two questions and answers along. Every other endpoint answers 401.
 - **Visitors' limits** are 5 questions a day each (`DEMO_VISITOR_LIMIT`) and 15 together
   (`DEMO_DAILY_LIMIT`), because Groq's free plan only allows about 25 long ones. Failed
   attempts count too. To count them, a keyed hash of the visitor's address is kept until

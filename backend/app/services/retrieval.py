@@ -5,7 +5,9 @@ if it uses other words. Keyword search finds exact names, which vectors can miss
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import zip_longest
+from pathlib import PurePosixPath
 
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +26,29 @@ STOP_WORDS = frozenset(
     "their there these this to use used uses was we what when where which who why "
     "will with work works you".split()
 )
+
+# A question made only of these, and at least one topic, is about the whole repository.
+# No single piece of code resembles it, so searching finds little of use.
+OVERVIEW_TOPICS = frozenset(
+    "app application architecture codebase components modules overview parts program "
+    "project repo repository structure system".split()
+)
+OVERVIEW_WORDS = OVERVIEW_TOPICS | frozenset(
+    "about begin brief briefly describe describing design detail detailed different "
+    "entire fit full general give high key level main major me organised organized "
+    "please purpose quick start starts structured summarise summarize summary "
+    "together understand walk whole through".split()
+)
+# Limits for an overview, so that it shows many files instead of a few long ones.
+OVERVIEW_FILES = 400
+OPENING_LINES = 10
+DOCUMENT_LINES = 30
+ENTRY_LINES = 60
+# Tests and migrations say little about how the program works.
+SIDE_PATHS = r"(^|/)(tests?|migrations|__tests__)/|\.(test|spec)\.[jt]sx?$"
+# The files of which an overview may use more than the beginning.
+DETAILED_PATHS = r"^readme\.|(^|/)(__main__|app|cli|index|main|manage|server)\.[a-z]+$"
+ENTRY_NAMES = frozenset("__main__ app cli index main manage server".split())
 
 
 @dataclass(frozen=True)
@@ -52,12 +77,7 @@ async def search(
     Access is part of the query itself, so a mistake elsewhere cannot make this
     return code from a repository the user may not see.
     """
-    allowed = (
-        select(Chunk.id)
-        .join(File, File.id == Chunk.file_id)
-        .join(RepoAccess, RepoAccess.repository_id == File.repository_id)
-        .where(File.repository_id == repository_id, RepoAccess.user_id == user_id)
-    )
+    allowed = _allowed_for_user(user_id, repository_id)
     return await _search(session, allowed, question, vector)
 
 
@@ -68,13 +88,124 @@ async def search_public(
 
     The query itself finds nothing if the repository is private.
     """
-    allowed = (
+    return await _search(session, _allowed_for_all(repository_id), question, vector)
+
+
+async def overview(
+    session: AsyncSession, *, user_id: int, repository_id: int
+) -> list[RetrievedChunk]:
+    """Return pieces that together show what the whole repository is."""
+    return await _overview(session, _allowed_for_user(user_id, repository_id))
+
+
+async def overview_public(
+    session: AsyncSession, *, repository_id: int
+) -> list[RetrievedChunk]:
+    """Do the same for a visitor. Finds nothing if the repository is private."""
+    return await _overview(session, _allowed_for_all(repository_id))
+
+
+def _allowed_for_user(user_id: int, repository_id: int) -> Select[tuple[int]]:
+    return (
+        select(Chunk.id)
+        .join(File, File.id == Chunk.file_id)
+        .join(RepoAccess, RepoAccess.repository_id == File.repository_id)
+        .where(File.repository_id == repository_id, RepoAccess.user_id == user_id)
+    )
+
+
+def _allowed_for_all(repository_id: int) -> Select[tuple[int]]:
+    return (
         select(Chunk.id)
         .join(File, File.id == Chunk.file_id)
         .join(Repository, Repository.id == File.repository_id)
         .where(Repository.id == repository_id, Repository.is_private.is_(False))
     )
-    return await _search(session, allowed, question, vector)
+
+
+def is_overview_question(question: str) -> bool:
+    """Return whether a question is about the repository as a whole."""
+    words = set(_words(question)) - STOP_WORDS
+    return words <= OVERVIEW_WORDS and not words.isdisjoint(OVERVIEW_TOPICS)
+
+
+async def _overview(
+    session: AsyncSession, allowed: Select[tuple[int]]
+) -> list[RetrievedChunk]:
+    """Choose the README, where the program starts, and how each file begins.
+
+    The beginning of a file usually says what it is for. The order matters: only as
+    much as fits into one request reaches the model.
+    """
+    position = func.row_number().over(
+        partition_by=Chunk.file_id, order_by=Chunk.start_line
+    )
+    depth = func.length(File.path) - func.length(func.replace(File.path, "/", ""))
+    pieces = (
+        select(
+            Chunk.id,
+            position.label("position"),
+            func.dense_rank().over(order_by=(depth, File.path)).label("file_number"),
+        )
+        .join(File, File.id == Chunk.file_id)
+        .where(Chunk.id.in_(allowed), File.path.op("!~*")(SIDE_PATHS))
+        .cte("pieces")
+    )
+    rows = await session.execute(
+        select(
+            Repository.full_name,
+            Repository.indexed_commit_sha,
+            File.path,
+            Chunk.symbol,
+            Chunk.start_line,
+            Chunk.end_line,
+            Chunk.content,
+        )
+        .select_from(pieces)
+        .join(Chunk, Chunk.id == pieces.c.id)
+        .join(File, File.id == Chunk.file_id)
+        .join(Repository, Repository.id == File.repository_id)
+        .where(
+            pieces.c.file_number <= OVERVIEW_FILES,
+            or_(pieces.c.position == 1, File.path.op("~*")(DETAILED_PATHS)),
+        )
+        .order_by(pieces.c.file_number, pieces.c.position)
+    )
+    files: dict[str, list[RetrievedChunk]] = {}
+    for row in rows:
+        chunk = RetrievedChunk(*row)
+        files.setdefault(chunk.path, []).append(chunk)
+
+    documents: list[RetrievedChunk] = []
+    entries: list[RetrievedChunk] = []
+    folders: dict[PurePosixPath, list[RetrievedChunk]] = {}
+    for path, chunks in files.items():
+        file = PurePosixPath(path)
+        if path.lower().startswith("readme."):
+            documents += [_beginning(c, DOCUMENT_LINES) for c in chunks[:3]]
+            continue
+        if file.stem.lower() in ENTRY_NAMES:
+            # The longest piece is usually the one that connects the others.
+            longest = max(chunks, key=lambda c: c.end_line - c.start_line)
+            entries.append(_beginning(longest, ENTRY_LINES))
+            chunks = [c for c in chunks if c is not longest]
+        if chunks:
+            opening = _beginning(chunks[0], OPENING_LINES)
+            folders.setdefault(file.parent, []).append(opening)
+    # One file of every folder, then a second of every folder, and so on.
+    rounds = zip_longest(*folders.values())
+    openings = [chunk for turn in rounds for chunk in turn if chunk is not None]
+    return documents + entries[:3] + openings
+
+
+def _beginning(chunk: RetrievedChunk, lines: int) -> RetrievedChunk:
+    """Shorten a chunk to its first lines, so that it can still be cited."""
+    kept = chunk.content.split("\n")[:lines]
+    while len(kept) > 1 and not kept[-1].strip():
+        kept.pop()
+    return replace(
+        chunk, content="\n".join(kept), end_line=chunk.start_line + len(kept) - 1
+    )
 
 
 async def _search(
@@ -138,9 +269,13 @@ def keywords(question: str) -> list[str]:
 
     "getUserName" and "get_user_name" both become get, user and name.
     """
-    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", question)
-    words = re.findall(r"[a-z0-9]+", spaced.lower())
-    return [w for w in dict.fromkeys(words) if w not in STOP_WORDS and len(w) > 1]
+    words = dict.fromkeys(_words(question))
+    return [w for w in words if w not in STOP_WORDS and len(w) > 1]
+
+
+def _words(text: str) -> list[str]:
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+    return re.findall(r"[a-z0-9]+", spaced.lower())
 
 
 def _fused_score(*ranks: int | None) -> float:

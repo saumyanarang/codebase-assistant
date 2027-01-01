@@ -242,3 +242,64 @@ async def test_empty_and_huge_questions_are_rejected(
         f"/repositories/{created['id']}/questions", json={"question": question}
     )
     assert response.status_code == 422
+
+
+async def test_a_third_question_still_knows_the_first(
+    api: httpx.AsyncClient, url: str, answer_model: FakeAnswerModel
+) -> None:
+    first = await ask(api, url, "How is a password checked?")
+    more = {"conversation_id": first["conversation_id"]}
+    await ask(api, url, "Explain the steps.", **more)
+    await ask(api, url, "And afterwards?", **more)
+
+    _, sources, history = answer_model.calls[-1]
+    assert len(history) == 4
+    # Neither follow-up names it, so this comes from the first question.
+    assert sources[0].path == "auth.py"
+
+
+async def test_broad_questions_see_the_whole_repository(
+    api: httpx.AsyncClient,
+    url: str,
+    github: FakeGitHub,
+    indexer: Indexer,
+    embedder: FakeEmbedder,
+    answer_model: FakeAnswerModel,
+) -> None:
+    github.files = {
+        "README.md": "# Shop\nSells books.\n\n## Parts\nAn API and a worker.\n",
+        "pyproject.toml": '[project]\nname = "shop"\n',
+        "shop/main.py": "import x\n\ndef start():\n    a = 1\n    return a\n",
+        "shop/mail.py": '"""Sends mail."""\n' + "x = 1\n" * 50,
+        "web/page.tsx": "export const Page = () => null;\n",
+        "tests/test_mail.py": "def test_mail():\n    pass\n",
+    }
+    await api.post(f"{url}/index")
+    await indexer.run_next()
+    # No search is needed, so a failing embedding service does not matter.
+    embedder.error = EmbeddingError("unused")
+    answer = await ask(api, url, "Explain this codebase")
+
+    assert answer["answered"]
+    assert answer["citations"][0]["path"] == "README.md"
+    _, sources, _ = answer_model.calls[-1]
+    assert [(s.path, s.start_line, s.end_line) for s in sources] == [
+        ("README.md", 1, 2),
+        ("README.md", 4, 5),
+        ("shop/main.py", 3, 5),
+        ("pyproject.toml", 1, 2),
+        ("shop/mail.py", 1, 10),
+        ("web/page.tsx", 1, 1),
+        ("shop/main.py", 1, 1),
+    ]
+
+
+async def test_an_overview_is_refused_without_evidence(
+    api: httpx.AsyncClient, url: str, answer_model: FakeAnswerModel
+) -> None:
+    # The model claims something, but cites lines it was not shown.
+    made_up = SourceCitation(source=1, start_line=500, end_line=501)
+    answer_model.reply = ModelAnswer(
+        answerable=True, paragraphs=[Paragraph(text="Invented.", citations=[made_up])]
+    )
+    assert not (await ask(api, url, "Explain this codebase"))["answered"]

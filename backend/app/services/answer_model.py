@@ -42,6 +42,10 @@ the smallest range that proves the point.
 - Do not write source numbers or citations in the text itself. They are added later.
 - If the sources only answer part of the question, answer that part and say what is \
 missing.
+- A question about the repository as a whole comes with the README and the beginnings \
+of many files instead of all the code. Describe its purpose, its main parts and how \
+they work together, as far as the sources show. Such a partial overview is a real \
+answer.
 - If they do not answer it, set answerable to false and return no paragraphs. This is \
 the right result whenever the evidence is not there.
 

@@ -8,7 +8,7 @@ import pytest
 from fake_github import make_archive
 
 from app.services import archive as archive_module
-from app.services.archive import ArchiveError, read_python_files
+from app.services.archive import ArchiveError, read_source_files
 from app.services.source_filter import (
     MAX_FILE_BYTES,
     REDACTED,
@@ -23,14 +23,27 @@ from app.services.source_filter import (
     [
         ("app.py", True),
         ("src/pkg/build.py", True),
-        ("README.md", False),
+        ("README.md", True),
+        ("docs/design.rst", True),
+        ("frontend/src/App.tsx", True),
+        ("backend/pyproject.toml", True),
+        ("Dockerfile", True),
+        ("CHANGELOG.md", False),
+        ("package-lock.json", False),
+        ("data.json", False),
+        ("static/jquery.min.js", False),
+        ("node_modules/react/README.md", False),
+        # Could hold real credentials.
+        (".env", False),
+        (".env.example", False),
+        ("config/secrets.yaml", False),
         ("venv/lib/thing.py", False),
         ("src/Vendor/thing.py", False),
         (".github/script.py", False),
         ("api/service_pb2.py", False),
     ],
 )
-def test_only_project_python_files_are_relevant(path: str, expected: bool) -> None:
+def test_only_useful_project_files_are_relevant(path: str, expected: bool) -> None:
     assert is_relevant_path(path) is expected
 
 
@@ -46,11 +59,11 @@ def test_only_project_python_files_are_relevant(path: str, expected: bool) -> No
     ],
 )
 def test_unsuitable_files_are_skipped(data: bytes) -> None:
-    assert read_source(data) is None
+    assert read_source(data, "a.py") is None
 
 
 def test_line_endings_are_made_uniform() -> None:
-    assert read_source(b"\xef\xbb\xbfa = 1\r\nb = 2\r\n") == "a = 1\nb = 2\n"
+    assert read_source(b"\xef\xbb\xbfa = 1\r\nb = 2\r\n", "a.py") == "a = 1\nb = 2\n"
 
 
 # Put together here, so that this file itself contains nothing like a real secret.
@@ -86,6 +99,15 @@ def test_ordinary_code_is_not_changed(line: str) -> None:
     assert redact_secrets(line) == line
 
 
+@pytest.mark.parametrize("path", ["README.md", "docker-compose.yml"])
+def test_secrets_without_quotes_are_removed_outside_code(path: str) -> None:
+    text = "  POSTGRES_PASSWORD: hunter2hunter\n  TOKEN=${TOKEN_2}\n  port: 5432"
+    assert read_source(text.encode(), path) == (
+        f"  POSTGRES_PASSWORD: {REDACTED}\n  TOKEN=${{TOKEN_2}}\n  port: 5432"
+    )
+    assert read_source(text.encode(), "a.py") == text
+
+
 def test_removing_a_private_key_keeps_the_line_numbers() -> None:
     marker = "-----{} RSA " + "PRIVATE KEY-----"
     key = f"{marker.format('BEGIN')}\nabc\ndef\n{marker.format('END')}"
@@ -107,7 +129,7 @@ def write(tmp_path: Path, data: bytes) -> Path:
 def test_archive_gives_relevant_files_in_order(tmp_path: Path) -> None:
     data = make_archive({"b.py": "b = 1\n", "a/a.py": "a = 1\n", "notes.txt": "x"})
 
-    files = read_python_files(write(tmp_path, data))
+    files = read_source_files(write(tmp_path, data))
 
     assert [(file.path, file.text) for file in files] == [
         ("a/a.py", "a = 1\n"),
@@ -122,7 +144,7 @@ def test_links_in_an_archive_are_ignored(tmp_path: Path) -> None:
         link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
         tar.addfile(link)
 
-    assert read_python_files(write(tmp_path, buffer.getvalue())) == []
+    assert read_source_files(write(tmp_path, buffer.getvalue())) == []
 
 
 def test_oversized_and_damaged_archives_are_refused(
@@ -130,10 +152,10 @@ def test_oversized_and_damaged_archives_are_refused(
 ) -> None:
     data = make_archive({"a.py": "a = 1\n", "big.bin": "x" * 5000})
     with pytest.raises(ArchiveError, match="damaged"):
-        read_python_files(write(tmp_path, data[: len(data) // 2]))
+        read_source_files(write(tmp_path, data[: len(data) // 2]))
     with pytest.raises(ArchiveError, match="damaged"):
-        read_python_files(write(tmp_path, b"not an archive"))
+        read_source_files(write(tmp_path, b"not an archive"))
 
     monkeypatch.setattr(archive_module, "MAX_UNPACKED_BYTES", 1000)
     with pytest.raises(ArchiveError, match="too large"):
-        read_python_files(write(tmp_path, data))
+        read_source_files(write(tmp_path, data))

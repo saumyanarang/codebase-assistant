@@ -70,17 +70,70 @@ test("a visitor can ask a question and then go back to the saved answers", async
   await send("How does it work?");
 
   await screen.findByText(/It works like this/);
-  expect(screen.getByText("Live question.")).toBeTruthy();
+  expect(screen.getByText("Live chat.")).toBeTruthy();
+  // That commit belongs to the saved answers.
+  expect(screen.queryByText(demo.commit.slice(0, 7))).toBeNull();
   expect(fetch).toHaveBeenCalledOnce();
   const [path, options] = fetch.mock.calls[0];
   expect(path).toBe("/api/demo/questions");
-  expect(JSON.parse(options.body)).toEqual({ question: "How does it work?" });
+  expect(JSON.parse(options.body)).toEqual({ question: "How does it work?", history: [] });
 
   const list = within(screen.getByRole("navigation"));
   await userEvent.click(list.getByRole("button", { name: demo.conversations[1].title }));
   expect(screen.getByText("Saved answer.")).toBeTruthy();
   await userEvent.click(list.getByRole("button", { name: "How does it work?" }));
   expect(screen.getByText(/It works like this/)).toBeTruthy();
+});
+
+test("follow-ups stay in one chat and carry what was said before", async () => {
+  const citations = [answers[0].citations[0]];
+  let number = 0;
+  const fetch = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ content: `Answer ${++number}. [1]`, citations })),
+  ) as unknown as ReturnType<typeof vi.fn>;
+  vi.stubGlobal("fetch", fetch);
+  render(<Demo />);
+  const asked = ["What does the job queue do?", "How does it work?", "If it fails?", "Why?"];
+  for (const [index, question] of asked.entries()) {
+    await send(question);
+    await screen.findByText(new RegExp(`Answer ${index + 1}`));
+  }
+
+  const text = screen.getByRole("main").textContent;
+  for (const question of asked) expect(text).toContain(question);
+  expect(text).toContain("Answer 1");
+
+  const histories = fetch.mock.calls.map(([, options]) =>
+    JSON.parse(options.body).history.map((turn: { content: string }) => turn.content),
+  );
+  expect(histories[1]).toEqual([asked[0], "Answer 1. [1]"]);
+  // The backend accepts two earlier questions.
+  expect(histories[3]).toEqual([asked[1], "Answer 2. [1]", asked[2], "Answer 3. [1]"]);
+
+  await userEvent.click(screen.getByRole("button", { name: "End chat" }));
+  await send("Something else");
+  await screen.findByText(/Answer 5/);
+  expect(JSON.parse(fetch.mock.calls[4][1].body).history).toEqual([]);
+  expect(screen.getByRole("main").textContent).not.toContain("Answer 1");
+});
+
+test("a failed follow-up keeps the chat and is not part of the history", async () => {
+  answerWith(200, { content: "First answer. [1]", citations: [answers[0].citations[0]] });
+  render(<Demo />);
+  await send("First?");
+  await screen.findByText(/First answer/);
+  answerWith(502, { detail: "Not available right now" });
+  await send("Second?");
+  await screen.findByText("Not available right now");
+  expect(screen.getByText(/First answer/)).toBeTruthy();
+
+  const fetch = answerWith(200, { content: "Second answer.", citations: [] });
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("Second answer.");
+  const body = JSON.parse(fetch.mock.calls[0][1].body);
+  expect(body.question).toBe("Second?");
+  expect(body.history).toHaveLength(2);
 });
 
 test("when the live questions are used up, the saved answers still work", async () => {
