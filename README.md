@@ -7,6 +7,49 @@ their documentation, main configuration files and JavaScript or TypeScript are r
 **Live:** <https://saumya-codebase-assistant.vercel.app> ·
 [Try the demo](https://saumya-codebase-assistant.vercel.app/demo), no account needed.
 
+## How it works
+
+```mermaid
+flowchart LR
+    B[Browser] --> N[Next.js on Vercel]
+    N -->|/api| F[FastAPI on Vercel]
+    F --> P[(PostgreSQL + pgvector<br/>on Neon)]
+    F -->|embed the question| V[Voyage AI]
+    F -->|write the answer| G[Groq]
+    W[Indexing worker] -->|take a job, save chunks| P
+    W -->|download code, read-only| H[GitHub]
+    W -->|embed the code| V
+```
+
+- **Indexing:** a worker splits Python at functions and classes with Tree-sitter, and
+  documents at headings, then stores every piece with its embedding. PostgreSQL is also
+  the job queue: leases and retries recover from a worker that dies.
+- **Retrieval:** vector search and keyword search run in one SQL statement, and their
+  rankings are combined (reciprocal rank fusion). Questions about the whole repository
+  get the README, entry points and the beginning of files from every folder instead.
+- **Checked citations:** the model must cite lines for every paragraph. The server removes
+  any citation outside the code that was retrieved, and any paragraph left without one.
+  Without evidence, the answer says so.
+- **Security:** sign-in by GitHub App with PKCE, encrypted GitHub tokens, and repository
+  access checked inside the search query itself. Indexed code is never run, and values
+  that look like secrets are removed before it is stored.
+
+| | |
+|---|---|
+| **Backend** | Python, FastAPI, SQLAlchemy, Alembic, Pydantic, pytest |
+| **Search and AI** | PostgreSQL full-text search, pgvector, Tree-sitter, Voyage AI, Groq |
+| **Frontend** | Next.js, React, TypeScript, Tailwind CSS, Vitest |
+| **Hosting** | Vercel, Neon |
+
+### Known limits
+
+- The citation check proves that the cited lines were retrieved, not that every word of
+  the answer follows from them. Retrieval quality has not been measured yet.
+- Only Python is split by definition. JavaScript and TypeScript are split by size.
+- Vector search is exact, without an approximate index, which suits repositories of this
+  size.
+- The worker runs on the owner's machine, so indexing is not available to visitors.
+
 ## Status
 
 Sign in with GitHub, connect and index repositories, and ask questions about the code
@@ -198,7 +241,7 @@ The server checks every request itself; the frontend only decides what to show.
   a private one. Questions and answers are not saved: the page itself remembers the chat
   and sends the last two questions and answers along. Every other endpoint answers 401.
 - **Visitors' limits** are 5 questions a day each (`DEMO_VISITOR_LIMIT`) and 15 together
-  (`DEMO_DAILY_LIMIT`), because Groq's free plan only allows about 25 long ones. Failed
+  (`DEMO_DAILY_LIMIT`). People who share a network share its 5. This is so low because Groq's free plan only allows about 25 long ones. Failed
   attempts count too. To count them, a keyed hash of the visitor's address is kept until
   the first question asked after 24 hours have passed.
 - **Invited accounts** (`ALLOWED_GITHUB_IDS`) can sign in, and see only their own
@@ -237,5 +280,3 @@ refuse to run if it points to the same database as `DATABASE_URL`.
 Tests run in eight parallel processes. Each creates a temporary schema (a private
 set of tables), migrates it, and drops it afterwards. If a run is killed, an
 unused schema named `test_...` can be left behind; it is safe to delete.
-
-Architecture, coding standards and workflow are in [CLAUDE.md](CLAUDE.md).
