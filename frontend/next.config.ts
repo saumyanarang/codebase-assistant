@@ -29,7 +29,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // CLAUDE.md in the project root already has the rules for AI tools.
+  // Do not write rule files for AI tools into the project.
   agentRules: false,
   // Pass API requests on to FastAPI. To the browser everything comes from one
   // address, so the login cookie works and the backend needs no CORS rules.

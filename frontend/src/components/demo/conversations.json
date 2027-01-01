@@ -1,6 +1,6 @@
 {
   "repository": "saumyanarang/codebase-assistant",
-  "commit": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
+  "commit": "01215570e7a87edbcd973033d219b058f85db4bf",
   "conversations": [
     [
       {
@@ -18,8 +18,8 @@
             "symbol": "_is_valid",
             "start_line": 138,
             "end_line": 144,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/questions.py#L138-L144"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/services/questions.py#L138-L144"
           }
         ]
       }
@@ -40,8 +40,8 @@
             "symbol": "start_login",
             "start_line": 42,
             "end_line": 49,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/api/auth.py#L42-L49"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/api/auth.py#L42-L49"
           },
           {
             "number": 2,
@@ -49,8 +49,8 @@
             "symbol": "finish_login",
             "start_line": 68,
             "end_line": 75,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/api/auth.py#L68-L75"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/api/auth.py#L68-L75"
           }
         ]
       },
@@ -69,8 +69,8 @@
             "symbol": "GitHubToken",
             "start_line": 14,
             "end_line": 22,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/models/github_token.py#L14-L22"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/models/github_token.py#L14-L22"
           },
           {
             "number": 2,
@@ -78,8 +78,8 @@
             "symbol": "test_stored_tokens_and_sessions_are_not_readable",
             "start_line": 110,
             "end_line": 116,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/tests/test_auth.py#L110-L116"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/tests/test_auth.py#L110-L116"
           }
         ]
       }
@@ -100,8 +100,8 @@
             "symbol": "claim",
             "start_line": 70,
             "end_line": 82,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/jobs.py#L70-L82"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/services/jobs.py#L70-L82"
           },
           {
             "number": 2,
@@ -109,8 +109,8 @@
             "symbol": "claim",
             "start_line": 96,
             "end_line": 105,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/jobs.py#L96-L105"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/services/jobs.py#L96-L105"
           },
           {
             "number": 3,
@@ -118,8 +118,8 @@
             "symbol": "test_a_dead_workers_job_is_taken_over",
             "start_line": 224,
             "end_line": 226,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/tests/test_indexing.py#L224-L226"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/tests/test_indexing.py#L224-L226"
           }
         ]
       }
@@ -140,8 +140,8 @@
             "symbol": "search",
             "start_line": 61,
             "end_line": 66,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/retrieval.py#L61-L66"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/services/retrieval.py#L61-L66"
           },
           {
             "number": 2,
@@ -149,8 +149,8 @@
             "symbol": "search",
             "start_line": 70,
             "end_line": 78,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/retrieval.py#L70-L78"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/services/retrieval.py#L70-L78"
           },
           {
             "number": 3,
@@ -158,8 +158,8 @@
             "symbol": "search",
             "start_line": 98,
             "end_line": 106,
-            "commit_sha": "e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c",
-            "url": "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/retrieval.py#L98-L106"
+            "commit_sha": "01215570e7a87edbcd973033d219b058f85db4bf",
+            "url": "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/services/retrieval.py#L98-L106"
           }
         ]
       }

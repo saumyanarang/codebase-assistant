@@ -214,7 +214,7 @@ async def test_each_visitor_has_a_daily_limit(
     assert statuses == [200, 200, 429]
     assert len(answer_model.calls) == 2
     refused = await api.post("/demo/questions", json=ASK)
-    assert "You have used your live questions" in refused.json()["detail"]
+    assert "live questions for your network are used up" in refused.json()["detail"]
     assert 86_000 < int(refused.headers["retry-after"]) <= 86_400
 
     # A day later they no longer count, and are deleted.

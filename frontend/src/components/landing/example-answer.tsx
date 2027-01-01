@@ -1,7 +1,7 @@
 import { sourceColour } from "@/lib/citations";
 
 const FILE =
-  "https://github.com/saumyanarang/codebase-assistant/blob/e64cb78bbb79889ef6e7eabeb204bc4b3e9dbb3c/backend/app/services/questions.py";
+  "https://github.com/saumyanarang/codebase-assistant/blob/01215570e7a87edbcd973033d219b058f85db4bf/backend/app/services/questions.py";
 
 /** Real lines from this project, at the commit the links point to. */
 const excerpts = [

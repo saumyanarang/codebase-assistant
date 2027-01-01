@@ -76,7 +76,7 @@ async def use_question(
     if used >= visitor_limit:
         raise DailyLimitError(
             seconds_until_allowed(oldest),
-            "You have used your live questions for today. "
+            "The live questions for your network are used up for today. "
             "The saved answers still work.",
         )
     used, oldest = (await session.execute(usage)).one()
